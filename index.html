@@ -1,0 +1,1233 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>말랑말랑 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 폭신하고 귀여운 장난감 가게, 말이 적고 손맛이 큼
+   IDEA: 책상 위 쿠션 접시에 놓인 말랑이 하나 — 화면 전체가 만지는 판
+   PICTURE: 풀스크린 3D 말랑이, 손가락 닿는 곳이 실제로 푹 들어가고 늘어남
+   COLOUR and TYPE: 말랑이마다 파스텔 바탕 한 색 + 진한 자두색 글씨, Jua 둥근 글꼴
+   LAYOUT: 위에 제목·스트레스 게이지, 가운데 말랑이, 아래 말랑이 고르기와 조절 */
+:root{color-scheme:light;--bg1:#eef0ff;--bg2:#dfe3fb;--ink:#4a2f45;--acc:#ff7a9c;--card:rgba(255,255,255,.72)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:radial-gradient(120% 80% at 50% 35%,var(--bg1),var(--bg2));color:var(--ink);font:16px/1.4 Jua,"Apple SD Gothic Neo",sans-serif;transition:background .6s;-webkit-user-select:none;user-select:none}
+#stage{position:fixed;inset:0;touch-action:none}
+#stage canvas{display:block;width:100%;height:100%}
+header{position:fixed;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top) + 14px) 18px 0;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:8px}
+h1{margin:0;font-size:32px;line-height:1.05;font-weight:400;letter-spacing:.5px}
+.gauge{width:min(320px,80vw);display:flex;align-items:center;gap:10px;font-size:14px}
+.bar{flex:1;height:14px;border-radius:9px;background:rgba(255,255,255,.65);overflow:hidden;box-shadow:inset 0 1px 3px rgba(74,47,69,.15)}
+.bar i{display:block;height:100%;width:100%;border-radius:9px;background:linear-gradient(90deg,#ffb36b,var(--acc));transition:width .35s}
+.hint{font-size:13px;opacity:.7;text-align:center}
+#panel{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 12px);width:min(560px,calc(100vw - 20px));background:var(--card);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:24px;padding:12px;box-shadow:0 10px 30px rgba(74,47,69,.12)}
+.chips{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.toyNav{display:flex;align-items:center;gap:6px}.toyNav .chips{flex:1 1 0;scroll-snap-type:none;touch-action:pan-x;overscroll-behavior-x:contain}
+.nav{flex:none;width:44px;height:44px;border:0;border-radius:50%;background:var(--ink);color:#fff;font:inherit;font-size:16px;cursor:pointer}
+.chip{flex:none;touch-action:pan-x;min-height:44px;padding:0 16px;border-radius:22px;border:2px solid transparent;background:rgba(255,255,255,.85);color:var(--ink);font:inherit;font-size:16px;display:flex;align-items:center;gap:8px;cursor:pointer}
+.chip b{width:18px;height:18px;border-radius:50%;box-shadow:inset 0 -3px 0 rgba(0,0,0,.08)}
+.chip[aria-pressed=true]{border-color:var(--ink);background:#fff}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:10px;font-size:15px}
+.row label{display:flex;align-items:center;gap:8px}
+input[type=range]{width:120px;accent-color:var(--acc)}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
+.btn{min-height:44px;padding:0 14px;border:0;border-radius:14px;background:var(--ink);color:#fff;font:inherit;font-size:15px;cursor:pointer}
+.btn.ghost{background:rgba(255,255,255,.9);color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.spacer{flex:1}
+#count{font-size:15px}
+#done{position:fixed;inset:0;display:none;place-items:center;background:rgba(255,255,255,.35);backdrop-filter:blur(4px)}
+#done.on{display:grid}
+#done div{background:#fff;border-radius:28px;padding:28px 30px;text-align:center;box-shadow:0 20px 50px rgba(74,47,69,.2);max-width:86vw}
+#done h2{margin:0 0 6px;font-size:34px;font-weight:400}
+#done p{margin:0 0 16px;opacity:.75}
+#pop{position:fixed;pointer-events:none;font-size:22px;color:var(--ink);opacity:0;transform:translate(-50%,-50%)}
+@media (max-width:600px){h1{font-size:28px}.row{font-size:14px}input[type=range]{width:96px}}
+@media (prefers-reduced-motion:reduce){body{transition:none}}
+.hide{display:none!important}
+#uiBtn{position:fixed;top:calc(env(safe-area-inset-top) + 12px);right:12px;z-index:5;min-height:44px;padding:0 14px;border:0;border-radius:22px;background:rgba(255,255,255,.8);color:var(--ink);font:inherit;font-size:15px;cursor:pointer;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 4px 14px rgba(74,47,69,.12);transition:opacity .3s}
+body.clean header,body.clean #panel{opacity:0;pointer-events:none!important;transform:translateY(8px)}
+body.clean #panel{transform:translate(-50%,20px)}
+header,#panel{transition:opacity .35s,transform .35s}
+body.clean #uiBtn{opacity:.35}
+body.clean #uiBtn:hover,body.clean #uiBtn:focus-visible{opacity:1}
+#keyRow .chips,#crRow .chips,#waxRow .chips,#slimeRow .chips,#partRow .chips,#keySetRow .chips{padding-bottom:0;flex:1 1 0}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<button id="uiBtn" aria-pressed="false">UI 숨기기</button>
+<header>
+  <h1>말랑말랑 3D</h1>
+  <div class="hint" id="hint">꾹 누르기 · 잡고 쭉 늘리기 · 빈 곳 드래그로 돌리기 · 두 손가락도 돼요</div>
+</header>
+<div id="pop"></div>
+<section id="panel">
+  <div class="toyNav"><button class="nav" id="prevToy" aria-label="이전 말랑이">◀</button><div class="chips" id="chips"></div><button class="nav" id="nextToy" aria-label="다음 말랑이">▶</button></div>
+  <div class="row" id="softRow">
+    <label>말랑함 <input id="soft" type="range" min="0" max="100" value="55"></label>
+    <label><input id="slow" type="checkbox"> 천천히 올라오기</label>
+    <span class="spacer"></span>
+    <span class="count">꾹 0번</span>
+  </div>
+  <div class="row hide" id="slimeRow">
+    <div class="chips" id="slimeChips"></div>
+  </div>
+  <div class="row hide" id="partRow">
+    <span>파츠</span><div class="chips" id="partChips"></div>
+    <button class="btn ghost" id="reparts">다시 섞기</button>
+  </div>
+  <div class="row hide" id="keySetRow">
+    <div class="chips" id="keySets"></div>
+  </div>
+  <div class="row hide" id="crRow">
+    <div class="chips" id="crChips"></div>
+  </div>
+  <div class="row hide" id="waxRow">
+    <div class="chips" id="waxChips"></div>
+  </div>
+  <div class="row hide" id="waxVolRow">
+    <label>와자작 볼륨 <input id="waxVol" type="range" min="0" max="100" value="80"></label><span id="waxPct">80%</span>
+    <button class="btn ghost" id="waxMax">최대!</button>
+    <span class="count">꾹 0번</span>
+  </div>
+  <div class="row hide" id="keyRow">
+    <span>스위치</span>
+    <div class="chips" id="sw"></div>
+    <span class="spacer"></span>
+    <span class="count">꾹 0번</span>
+  </div>
+  <div class="row">
+    <button class="btn ghost" id="jiggle">출렁출렁</button>
+    <button class="btn ghost" id="reset">동그랗게 되돌리기</button>
+    <button class="btn ghost" id="mute">소리 켜짐</button>
+    <button class="btn ghost" id="vib">진동 켜짐</button>
+  </div>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $ = s => document.getElementById(s);
+const sgnp = (v, e) => Math.sign(v) * Math.pow(Math.abs(v), e);
+const rnd = (a, b) => a + Math.random() * (b - a);
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+
+// ---------- toys ----------
+const STICK = [1.6, 0.45, 0.5];
+const stickShape = n => [sgnp(n[0], 0.3) * STICK[0], sgnp(n[1], 0.3) * STICK[1], sgnp(n[2], 0.3) * STICK[2]];
+// front half of the canvas (u 0..0.5) is the face toward the camera, back half is plain
+function drawButterLabel(c, W, H, base) {
+  c.fillStyle = base; c.fillRect(0, 0, W, H);
+  const fw = W / 2, F = '"Arial Black", Impact, "Helvetica Neue", sans-serif';
+  // the bar is ~1.8x wider than this canvas area, so squeeze letters horizontally to keep their shape
+  const txt = (t, x, y, size, w = 'bold') => { c.save(); c.translate(x, y); c.scale(0.58, 1); c.font = `${w} ${size}px ${F}`; c.fillText(t, 0, 0); c.restore(); };
+  c.fillStyle = '#1d5aa6'; c.textBaseline = 'middle'; c.textAlign = 'center';
+  txt('4OZ.', fw * 0.26, H * 0.34, H * 0.13);
+  txt('NET WT. (113 G)', fw * 0.27, H * 0.5, H * 0.085);
+  txt('SALTED', fw * 0.71, H * 0.3, H * 0.07);
+  txt('BUTTER', fw * 0.71, H * 0.48, H * 0.27, '900');
+}
+const stickUV = (x, y, z, y0) => [(Math.max(-1, Math.min(1, x / STICK[0])) * 0.5 + 0.5) * 0.5 + (z < 0 ? 0.5 : 0), Math.max(-1, Math.min(1, (y - y0) / STICK[1])) * 0.5 + 0.5];
+const labelCv = document.createElement('canvas'); labelCv.width = 2048; labelCv.height = 512;
+drawButterLabel(labelCv.getContext('2d'), 2048, 512, '#ffd21a');
+const labelTex = new THREE.CanvasTexture(labelCv); labelTex.encoding = THREE.sRGBEncoding; labelTex.anisotropy = 8;
+const ear = (n, cx, cy, cz, th, h, ex) => { let r = 0; for (const sx of [-1, 1]) { const l = Math.hypot(cx, cy, cz), d = (n[0] * sx * cx + n[1] * cy + n[2] * cz) / l; if (d > th) r += h * ((d - th) / (1 - th)) ** ex; } return r; };
+const TOYS = [
+  { id:'mochi', name:'모찌', col:'#fbf8f2', bg:['#eef0ff','#d9def9'], k:55, c:5.5, snd:'foam', sf:520,
+    shape:n => [n[0]*1.15, n[1]*0.78 + (n[1]<0 ? n[1]*0.1 : 0), n[2]*1.15] },
+  { id:'peach', name:'복숭아', col:'#ffb4a4', bg:['#fff0ea','#ffd9cf'], k:75, c:5, snd:'foam', sf:600, leaf:true,
+    shape:n => { const r = 1 - 0.07*Math.exp(-((n[0]/0.09)**2))*Math.max(0,n[2]+n[1]*0.5+0.2) + 0.16*Math.max(0,n[1])**7;
+      return [n[0]*r, n[1]*r*0.95, n[2]*r]; } },
+  { id:'cat', name:'냥이', col:'#ffd79c', bg:['#fff6e2','#ffe6bd'], k:65, c:5, snd:'foam', sf:560, cat:true,
+    shape:n => { let r = 1; for (const sx of [-1,1]) { const c=[sx*0.5,0.84,0.2], l=Math.hypot(...c);
+        const d=(n[0]*c[0]+n[1]*c[1]+n[2]*c[2])/l; if (d>0.9) r += 0.5*((d-0.9)/0.1)**1.6; }
+      return [n[0]*r*1.08, n[1]*r*0.88, n[2]*r]; } },
+  { id:'fox', name:'솜사탕 여우', col:'#ffc9de', bg:['#fff0f7','#ffd9ea'], k:60, c:5, snd:'foam', sf:560, muzzle:'#fff6fa', topBand:'#c9a8ff', deco:'foxtail',
+    shape:n => { const r = 1 + ear(n, 0.42, 0.88, 0.12, 0.88, 0.85, 1.25); return [n[0] * r * 1.05, n[1] * r * 0.9, n[2] * r]; } },
+  { id:'ham', name:'만두 햄찌', col:'#ffd29a', bg:['#fff6ea','#ffe5c4'], k:55, c:5, snd:'foam', sf:520, muzzle:'#fffaf2', stripe:'#c98a4a',
+    shape:n => { let r = 1 + ear(n, 0.6, 0.76, 0.12, 0.94, 0.2, 0.5);
+      for (const sx of [-1, 1]) r += 0.13 * Math.exp(-(((n[0] - sx * 0.62) ** 2) + ((n[1] + 0.15) ** 2) + ((n[2] - 0.62) ** 2)) / 0.07);
+      return [n[0] * r * 1.12, n[1] * r * 0.85, n[2] * r * 1.02]; } },
+  { id:'sheep', name:'구름 양', col:'#e7ddff', bg:['#f5f1ff','#e3dafc'], k:45, c:5.5, snd:'foam', sf:480, muzzle:'#fff4e6', muzzleBig:true, deco:'horns',
+    shape:n => { const front = Math.max(0, n[2] - 0.55) / 0.45, b = Math.abs(Math.sin(n[0] * 9) * Math.sin(n[1] * 9 + 0.5) * Math.sin(n[2] * 9 + 1)) ** 0.6;
+      const r = 1 + 0.07 * b * (1 - front); return [n[0] * r * 1.1, n[1] * r * 0.92, n[2] * r * (1 - 0.06 * front)]; } },
+  { id:'bread', name:'슬로우 식빵', col:'#f6c784', bg:['#fff4e3','#f9dfbd'], k:40, c:6, snd:'foam', sf:380, slow:true,
+    shape:n => { const x=sgnp(n[0],0.45)*1.15, z=sgnp(n[2],0.45)*0.85; let y=sgnp(n[1],0.45)*0.72;
+      if (y>0) y += 0.28*Math.max(0,1-(x/1.15)**2)*(y/0.72); return [x,y,z]; } },
+  { id:'crunchy', name:'크런치 말랑이', col:'#ffd02e', bg:['#fffbe6','#ffefb0'], k:60, c:5, snd:'cr_bumpy', sf:1400, noFace:true, shape:n => crShape(n) },
+  { id:'jelly', name:'젤리', col:'#8fe3c9', bg:['#e6fbf3','#c7f1e2'], k:170, c:2.2, snd:'jelly', sf:800, gloss:true, opacity:0.86,
+    shape:n => [n[0], n[1]*0.9, n[2]] },
+  { id:'slime', name:'슬랑이', noFace:true, col:'#a8d6ff', bg:['#eaf4ff','#cbe3ff'], k:16, c:3.0, snd:'slime', sf:520, gloss:true, opacity:0.8,
+    plastic:2.2, radius:1.45, glitter:true,
+    shape:n => slimeKind.shape === 'stick' ? stickShape(n) : [n[0]*1.3, n[1]*(n[1]>0 ? 0.62 : 0.4), n[2]*1.3] },
+  { id:'wax', name:'왁뿌볼', col:'#fff4d2', shell:'#9fdc6e', bg:['#f1fbe4','#d8f0bf'], k:85, c:6, snd:'wax', sf:420, noFace:true,
+    shape:n => waxShape(n) },
+  { id:'key', name:'키캡', col:'#c9b8ff', bg:['#f1eeff','#dcd4fb'], keys:true },
+];
+const CRUNCHY = [
+  { id:'mango', name:'망고 (색 변신)', col:'#ffffff', swatch:'#c6d43a', cold:'#b8d23c', warm:'#ffc61a', thermo:true, shape:'mango', rate:117, f:[850, 6500], kq:3 },
+  { id:'peanut', name:'땅콩', col:'#f0dcab', pattern:'dots', shape:'peanut', rate:150, f:[550, 7500], kq:2, sand:1200 },
+  { id:'soap', name:'비누', col:'#f6f6f2', shape:'soap', rate:220, f:[750, 8000], kq:3, satin:true },
+  { id:'melon', name:'메론빵', col:'#ffb53c', pattern:'grid', shape:'melon', rate:57, f:[950, 6500], kq:3 },
+  { id:'castella', name:'카스테라', col:'#ffe08a', pattern:'crust', shape:'castella', rate:66, f:[750, 6000], kq:3 },
+  { id:'bumpy', name:'오돌토돌', col:'#ffd02e', shape:'bumpy', rate:160, f:[1500, 7000], kq:4 },
+];
+let crKind = CRUNCHY[0];
+function crShape(n) {
+  const s = crKind.shape;
+  if (s === 'mango') return [n[0] * 0.82 + 0.1 * (n[1] * n[1] - 0.5), n[1] * 1.05, n[2] * 0.72];
+  if (s === 'peanut') { const pin = 1 - 0.24 * Math.exp(-((n[0] / 0.3) ** 2)); return [n[0] * 1.55, n[1] * 0.62 * pin, n[2] * 0.62 * pin]; }
+  if (s === 'soap') return [sgnp(n[0], 0.45) * 1.15, sgnp(n[1], 0.45) * 0.5, sgnp(n[2], 0.45) * 0.78];
+  if (s === 'melon') return [n[0] * 1.1, n[1] * (n[1] > 0 ? 0.78 : 0.3), n[2] * 1.1];
+  if (s === 'castella') return [sgnp(n[0], 0.3) * 1.05, sgnp(n[1], 0.3) * 0.7, sgnp(n[2], 0.3) * 0.6];
+  const b = Math.max(0, Math.sin(n[0] * 11) * Math.sin(n[1] * 11 + 1) * Math.sin(n[2] * 11 + 2)), r = 1 + 0.09 * Math.sqrt(b);
+  return [n[0] * r * 0.85, n[1] * r * 1.05, n[2] * r * 0.85];
+}
+const SWITCHES = [
+  { id:'blue', name:'청축', type:'click', force:1.0, travel:0.2, pitch:1.0, cg:0.9 },
+  { id:'white', name:'백축', type:'click', force:1.3, travel:0.2, pitch:0.95, cg:0.7 },
+  { id:'green', name:'녹축', type:'click', force:1.6, travel:0.2, pitch:0.88, cg:1.0 },
+  { id:'jade', name:'박스 제이드', type:'clickbar', force:1.2, travel:0.18, pitch:1.05, cg:1.1 },
+  { id:'brown', name:'갈축', type:'tactile', force:1.0, travel:0.2, pitch:1.0, bump:0.2 },
+  { id:'panda', name:'홀리판다', type:'tactile', force:1.15, travel:0.2, pitch:0.92, bump:0.45 },
+  { id:'red', name:'적축', type:'linear', force:0.85, travel:0.2, pitch:1.0 },
+  { id:'black', name:'흑축', type:'linear', force:1.5, travel:0.2, pitch:0.86 },
+  { id:'silver', name:'은축', type:'linear', force:0.85, travel:0.14, pitch:1.1 },
+  { id:'yellow', name:'황축', type:'linear', force:1.0, travel:0.2, pitch:1.08, clack:1.3 },
+  { id:'cream', name:'크림축', type:'linear', force:1.0, travel:0.2, pitch:0.8, lp:2200, clack:0.6 },
+  { id:'topre', name:'무접점', type:'topre', force:1.1, travel:0.2, pitch:0.75, lp:1800 },
+  { id:'sred', name:'저소음 적축', type:'linear', silent:true, force:0.9, travel:0.19, pitch:1 },
+  { id:'sbrown', name:'저소음 갈축', type:'tactile', silent:true, force:1.0, travel:0.19, pitch:1, bump:0.12 },
+];
+let sw = 'blue';
+const SW = () => SWITCHES.find(x => x.id === sw) || SWITCHES[0];
+
+// ---------- three ----------
+const stage = $('stage');
+const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.2;
+renderer.physicallyCorrectLights = false;
+stage.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
+scene.fog = new THREE.Fog(0xdfe3fb, 11, 26);
+
+// studio environment: soft window light reflections on glossy slime, jelly, wax and keycaps
+(function env() {
+  const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene();
+  const sg = new THREE.SphereGeometry(10, 32, 16), cols = [], p = sg.attributes.position, c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i) / 10; c.set(y > 0 ? '#fffaf4' : '#8b7564').lerp(new THREE.Color('#e9e2da'), 1 - Math.abs(y) ** 0.6); cols.push(c.r, c.g, c.b); }
+  sg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  es.add(new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ side:THREE.BackSide, vertexColors:true })));
+  const box = (x, y, z, w, h, k) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color:new THREE.Color(1, 1, 1).multiplyScalar(k), side:THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); es.add(m); };
+  box(4, 6, 4, 5, 3, 3.5); box(-6, 3, 2, 2.5, 5, 1.6); box(0, 2, -7, 6, 2, 1.2);
+  scene.environment = pm.fromScene(es, 0.03).texture;
+})();
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0xe9d6c8, 0.35));
+const sun = new THREE.DirectionalLight(0xfff6ec, 1.0);
+sun.position.set(2.5, 6, 3.5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004;
+Object.assign(sun.shadow.camera, { left:-3.5, right:3.5, top:3.5, bottom:-3.5, near:1, far:15 });
+scene.add(sun);
+const rim = new THREE.DirectionalLight(0xfff0f5, 0.25); rim.position.set(-4, 2, -3); scene.add(rim);
+
+// wooden desk
+function woodCanvas(base, dark, size = 1024, seed = 1) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = size; const x = cv.getContext('2d');
+  let s = seed; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  x.fillStyle = base; x.fillRect(0, 0, size, size);
+  for (let i = 0; i < 220; i++) {
+    const y0 = r() * size, a = 0.04 + r() * 0.12, w = 1 + r() * 4, ph = r() * 6, fq = 0.002 + r() * 0.006;
+    x.strokeStyle = dark; x.globalAlpha = a; x.lineWidth = w; x.beginPath();
+    for (let px = 0; px <= size; px += 16) { const py = y0 + Math.sin(px * fq + ph) * 18 + Math.sin(px * fq * 3.1 + ph) * 5; px ? x.lineTo(px, py) : x.moveTo(px, py); }
+    x.stroke();
+  }
+  x.globalAlpha = 1; return cv;
+}
+const woodTex = new THREE.CanvasTexture(woodCanvas('#c89a6a', '#6b4224'));
+woodTex.encoding = THREE.sRGBEncoding; woodTex.wrapS = woodTex.wrapT = THREE.RepeatWrapping; woodTex.repeat.set(4, 4); woodTex.anisotropy = 8;
+const table = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ map:woodTex, roughness:0.55, metalness:0 }));
+table.rotation.x = -Math.PI / 2; table.position.y = -0.12; table.receiveShadow = true; scene.add(table);
+const plateMat = new THREE.MeshPhysicalMaterial({ color:0xffffff, roughness:0.22, clearcoat:0.8, clearcoatRoughness:0.15 });
+const plate = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 1.9, 0.12, 72), plateMat);
+plate.position.y = -0.06; plate.receiveShadow = true; plate.castShadow = true; scene.add(plate);
+const group = new THREE.Group(); scene.add(group);
+const softGroup = new THREE.Group(), keyGroup = new THREE.Group(); group.add(softGroup, keyGroup);
+
+// fine foam pores / sherbet grain (bump map)
+function grainCanvas(dots, rmin, rmax, seed) {
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; const x = cv.getContext('2d');
+  let s = seed; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  x.fillStyle = '#808080'; x.fillRect(0, 0, 1024, 512);
+  for (let i = 0; i < dots; i++) { const g = Math.floor(60 + r() * 140); x.fillStyle = `rgb(${g},${g},${g})`; x.beginPath(); x.arc(r() * 1024, r() * 512, rmin + r() * (rmax - rmin), 0, 7); x.fill(); }
+  const t = new THREE.CanvasTexture(cv); return t;
+}
+const poreTex = grainCanvas(26000, 0.6, 2.2, 3), sherbetTex = grainCanvas(9000, 1.5, 5, 9);
+
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h;
+  const far = w / h < 0.8 ? 9.4 : 6.8;
+  camera.position.set(0, far * 0.45, far); camera.lookAt(0, w / h < 0.8 ? 0.5 : 0.65, 0);
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+// ---------- face texture ----------
+const fc = document.createElement('canvas'); fc.width = 1024; fc.height = 512;
+const fx = fc.getContext('2d');
+const faceTex = new THREE.CanvasTexture(fc); faceTex.encoding = THREE.sRGBEncoding; faceTex.anisotropy = 4;
+let faceState = '';
+function drawFace(state) {
+  if (state === faceState) return; faceState = state;
+  const t = toy, ink = '#4a2f45';
+  if (t.id === 'slime' && slimeKind.label) { drawButterLabel(fx, 1024, 512, t.col); faceTex.needsUpdate = true; return; }
+  fx.fillStyle = t.col; fx.fillRect(0, 0, 1024, 512);
+  if (t.id === 'peach') { const g = fx.createRadialGradient(256, 90, 10, 256, 90, 260); g.addColorStop(0, 'rgba(255,110,130,.55)'); g.addColorStop(1, 'rgba(255,110,130,0)'); fx.fillStyle = g; fx.fillRect(0, 0, 1024, 512); }
+  if (t.id === 'bread') { fx.fillStyle = '#d99550'; fx.fillRect(0, 0, 1024, 150); fx.fillStyle = '#e8ad68'; fx.fillRect(0, 150, 1024, 25); }
+  if (t.id === 'crunchy') {
+    const P = crKind.pattern;
+    if (P === 'grid') { fx.strokeStyle = '#e0861a'; fx.lineWidth = 9; for (let x = -600; x < 1600; x += 70) { fx.beginPath(); fx.moveTo(x, 40); fx.lineTo(x + 420, 512); fx.stroke(); fx.beginPath(); fx.moveTo(x + 420, 40); fx.lineTo(x, 512); fx.stroke(); } }
+    if (P === 'dots') { fx.fillStyle = 'rgba(190,150,90,.45)'; for (let y = 20; y < 512; y += 26) for (let x = (y / 26 % 2) * 14; x < 1024; x += 28) { fx.beginPath(); fx.ellipse(x, y, 8, 6, 0, 0, 7); fx.fill(); } }
+    if (P === 'crust') { fx.fillStyle = '#9b5524'; fx.fillRect(0, 0, 1024, 150); fx.fillStyle = '#c07a3a'; fx.fillRect(0, 150, 1024, 14); fx.fillStyle = '#9b5524'; fx.fillRect(0, 480, 1024, 32); }
+  }
+  if (t.id === 'slime' && slimeKind.specks) { let s = 21; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 1800; i++) { fx.fillStyle = i % 4 ? slimeKind.specks : '#ffffff'; fx.globalAlpha = 0.5 + r() * 0.5; fx.beginPath(); fx.arc(r() * 1024, r() * 512, 1 + r() * 2.5, 0, 7); fx.fill(); } fx.globalAlpha = 1; }
+  if (t.id === 'slime' && slimeKind.sherbet) { let s = 5; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 2500; i++) { fx.fillStyle = i % 3 ? 'rgba(255,255,255,.55)' : 'rgba(255,150,120,.35)'; fx.fillRect(r() * 1024, r() * 512, 2 + r() * 4, 2 + r() * 4); } }
+  if (t.glitter) { let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 900; i++) { fx.fillStyle = ['#ffffff', '#ffd6f5', '#d6e8ff', '#fff3b0'][i % 4]; fx.globalAlpha = 0.5 + r() * 0.5; fx.fillRect(r() * 1024, r() * 512, 2 + r() * 3, 2 + r() * 3); } fx.globalAlpha = 1; }
+  if (t.id === 'wax') { let s = 11; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; fx.fillStyle = 'rgba(160,220,110,.25)'; for (let i = 0; i < 40; i++) { fx.beginPath(); fx.arc(r() * 1024, r() * 512, 10 + r() * 30, 0, 7); fx.fill(); } }
+  if (!t.noFace) {
+    const cx = 256, cy = 268, ex = 50;
+    if (t.topBand) { const g = fx.createLinearGradient(0, 0, 0, 120); g.addColorStop(0, t.topBand); g.addColorStop(1, t.col); fx.fillStyle = g; fx.fillRect(0, 0, 1024, 120); }
+    if (t.stripe) { fx.fillStyle = t.stripe; fx.beginPath(); fx.ellipse(cx, 60, 22, 150, 0, 0, 7); fx.fill(); }
+    if (t.muzzle) { fx.fillStyle = t.muzzle; fx.beginPath(); fx.ellipse(cx, cy + (t.muzzleBig ? 6 : 26), t.muzzleBig ? 120 : 62, t.muzzleBig ? 85 : 40, 0, 0, 7); fx.fill(); }
+    fx.fillStyle = 'rgba(255,120,150,.45)';
+    for (const s of [-1, 1]) { fx.beginPath(); fx.ellipse(cx + s * 80, cy + 26, 24, 12, 0, 0, 7); fx.fill(); }
+    fx.strokeStyle = ink; fx.fillStyle = ink; fx.lineWidth = 7; fx.lineCap = 'round'; fx.lineJoin = 'round';
+    for (const s of [-1, 1]) {
+      const x = cx + s * ex;
+      if (state === 'press') { fx.beginPath(); fx.moveTo(x + s * 13, cy - 13); fx.lineTo(x - s * 9, cy); fx.lineTo(x + s * 13, cy + 13); fx.stroke(); }
+      else if (state === 'blink') { fx.beginPath(); fx.moveTo(x - 13, cy + 2); fx.quadraticCurveTo(x, cy + 10, x + 13, cy + 2); fx.stroke(); }
+      else { const r = state === 'stretch' ? 17 : 14; fx.beginPath(); fx.ellipse(x, cy, r, r * 1.15, 0, 0, 7); fx.fill();
+        fx.fillStyle = '#fff'; fx.beginPath(); fx.arc(x - 4, cy - 6, 5, 0, 7); fx.fill(); fx.fillStyle = ink; }
+    }
+    if (state === 'press') { fx.beginPath(); fx.ellipse(cx, cy + 30, 10, 13, 0, 0, 7); fx.fill(); }
+    else if (state === 'stretch') { fx.beginPath(); fx.ellipse(cx, cy + 32, 13, 17, 0, 0, 7); fx.fill(); }
+    else { fx.beginPath(); fx.arc(cx - 9, cy + 22, 9, 0.2, Math.PI - 0.2); fx.arc(cx + 9, cy + 22, 9, 0.2, Math.PI - 0.2); fx.stroke(); }
+    if (t.cat) { fx.lineWidth = 4; for (const s of [-1, 1]) for (const k of [-1, 1]) { fx.beginPath(); fx.moveTo(cx + s * 110, cy + 20 + k * 6); fx.lineTo(cx + s * 160, cy + 14 + k * 14); fx.stroke(); } }
+  }
+  faceTex.needsUpdate = true;
+}
+
+// ---------- soft body ----------
+let backIdx = 0, toy = TOYS[0], mesh, rest, nrm, disp, vel, mem, N, topIdx = 0, minYShape = 0;
+let act = 0, thermo = null;
+const tc0 = new THREE.Color(), tc1 = new THREE.Color();
+function updateThermo(dt) {
+  if (!thermo) return;
+  const P = [...ptrs.values()].filter(q => q.mode === 'press'), col = mesh.geometry.attributes.color;
+  tc0.set(crKind.cold); tc1.set(crKind.warm);
+  for (let i = 0; i < N; i++) {
+    let w = thermo[i] - dt * 0.04;
+    for (const q of P) { const dx = rest[i * 3] - q.hr[0], dy = rest[i * 3 + 1] - q.hr[1], dz = rest[i * 3 + 2] - q.hr[2]; w += dt * 1.6 * Math.exp(-(dx * dx + dy * dy + dz * dz) / 0.3); }
+    w = Math.max(0, Math.min(1, w)); thermo[i] = w;
+    col.array[i * 3] = tc0.r + (tc1.r - tc0.r) * w; col.array[i * 3 + 1] = tc0.g + (tc1.g - tc0.g) * w; col.array[i * 3 + 2] = tc0.b + (tc1.b - tc0.b) * w;
+  }
+  col.needsUpdate = true;
+}
+function build(t) {
+  toy = t;
+  if (t.id === 'slime') { const k = slimeKind; Object.assign(t, { col:k.col, opacity:k.opacity, gloss:!!k.gloss, glitter:!!k.glitter, snd:k.snd, sf:k.sf, k:k.k, c:k.c, plastic:k.plastic }); }
+  if (t.id === 'crunchy') Object.assign(t, { col:crKind.col, snd:'cr_' + crKind.id });
+  scene.fog.color.set(t.bg[1]);
+  ptrs.clear();
+  for (const b of document.querySelectorAll('#chips .chip')) { b.setAttribute('aria-pressed', b.dataset.id === t.id); if (b.dataset.id === t.id && b.scrollIntoView) try { b.scrollIntoView({ block:'nearest', inline:'center', behavior:'smooth' }); } catch (e) {} }
+  document.body.style.setProperty('--bg1', t.bg[0]); document.body.style.setProperty('--bg2', t.bg[1]);
+  plateMat.color.set(t.bg[1]).offsetHSL(0, -0.05, 0.04);
+  const isKey = !!t.keys;
+  softGroup.visible = !isKey; keyGroup.visible = isKey; plate.visible = !isKey;
+  $('softRow').classList.toggle('hide', isKey || t.id === 'wax' || t.id === 'slime'); $('slimeRow').classList.toggle('hide', t.id !== 'slime'); $('partRow').classList.toggle('hide', t.id !== 'slime'); $('keySetRow').classList.toggle('hide', !isKey); $('waxRow').classList.toggle('hide', t.id !== 'wax'); $('waxVolRow').classList.toggle('hide', t.id !== 'wax'); $('crRow').classList.toggle('hide', t.id !== 'crunchy'); $('keyRow').classList.toggle('hide', !isKey);
+  $('jiggle').classList.toggle('hide', isKey);
+  $('reset').textContent = t.id === 'wax' ? '새 왁뿌볼' : '동그랗게 되돌리기';
+  $('reset').classList.toggle('hide', isKey);
+  $('hint').textContent = isKey ? '키캡을 눌러봐요 · 여러 개 동시에 · PC는 키보드 Q~C도 돼요'
+    : t.id === 'wax' ? '꾹 눌러서 왁스 껍질 와자작 · 깊게 누를수록 많이 깨져요'
+    : '꾹 누르기 · 잡고 쭉 늘리기 · 빈 곳 드래그로 돌리기 · 두 손가락도 돼요';
+  group.rotation.y = 0;
+  if (isKey) return;
+  if (mesh) { softGroup.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); }
+  const g = new THREE.SphereGeometry(1, 80, 60);
+  const p = g.attributes.position; N = p.count;
+  rest = new Float32Array(N * 3); nrm = new Float32Array(N * 3); disp = new Float32Array(N * 3); vel = new Float32Array(N * 3); mem = new Float32Array(N * 3);
+  let minY = 1e9, maxY = -1e9, bestBack = 1e9;
+  for (let i = 0; i < N; i++) {
+    const n = [p.getX(i), p.getY(i), p.getZ(i)], s = t.shape(n);
+    rest.set(s, i * 3); nrm.set(n, i * 3);
+    if (s[1] < minY) minY = s[1]; if (s[1] > maxY) { maxY = s[1]; topIdx = i; }
+    if (n[2] - Math.abs(n[1] + 0.2) < bestBack) { bestBack = n[2] - Math.abs(n[1] + 0.2); backIdx = i; }
+  }
+  minYShape = minY;
+  for (let i = 0; i < N; i++) rest[i * 3 + 1] -= minY;
+  if (t.id === 'slime' && slimeKind.label) { const uv = g.attributes.uv; for (let i = 0; i < N; i++) { const q = stickUV(rest[i * 3], rest[i * 3 + 1], rest[i * 3 + 2], STICK[1]); uv.setXY(i, q[0], q[1]); } uv.needsUpdate = true; }
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3);
+  const foam = t.snd === 'foam', sk = t.id === 'slime' ? slimeKind : null;
+  const rough = t.id === 'crunchy' ? (crKind.satin ? 0.35 : 0.48) : t.gloss ? 0.05 : sk && sk.satin ? 0.38 : sk && sk.matte ? 0.85 : foam ? 0.74 : 0.5;
+  const mat = new THREE.MeshPhysicalMaterial({ map:faceTex, roughness:rough, clearcoat:t.gloss ? 1 : foam ? 0.04 : 0.25, clearcoatRoughness:t.gloss ? 0.03 : 0.4,
+    bumpMap:sk && sk.sherbet ? sherbetTex : (foam || (sk && sk.fluffy) || t.id === 'wax') ? poreTex : null, bumpScale:sk && sk.sherbet ? 0.7 : 0.3,
+    transparent:(t.opacity || 1) < 1, opacity:t.opacity || 1, depthWrite:(t.opacity || 1) >= 1 });
+  thermo = null;
+  if (t.id === 'crunchy' && crKind.thermo) {
+    const c = new THREE.Color(crKind.cold), col = new Float32Array(N * 3); for (let i = 0; i < N; i++) col.set([c.r, c.g, c.b], i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); mat.vertexColors = true; thermo = new Float32Array(N);
+  }
+  mesh = new THREE.Mesh(g, mat); mesh.castShadow = true; softGroup.add(mesh);
+  buildDeco();
+  if (t.id === 'wax') { t.col = waxKind.core; t.shell = waxKind.shell[0]; }
+  faceState = ''; drawFace('idle');
+  $('slow').checked = !!t.slow;
+  buildShell();
+  buildParts();
+  applyPositions();
+}
+function applyPositions() {
+  const p = mesh.geometry.attributes.position;
+  for (let i = 0; i < N * 3; i++) p.array[i] = rest[i] + disp[i];
+  p.needsUpdate = true; mesh.geometry.computeVertexNormals();
+  if (partMeshes.length) updateParts();
+  if (deco) { const u = deco.userData, j = (u.anchor === 'back' ? backIdx : topIdx) * 3; deco.position.set(rest[j] + disp[j] + u.dx, rest[j + 1] + disp[j + 1] + u.dy, rest[j + 2] + disp[j + 2]); deco.rotation.z = u.rz; }
+}
+
+// ---------- wax shell ----------
+const WAX = [
+  { id:'apple', name:'청사과', core:'#fbf4d6', shell:['#8fd45e','#c4ec8a'], seeds:70, hard:1.0, shape:'apple', deco:'stem' },
+  { id:'straw', name:'딸기', core:'#ffd2dc', shell:['#ff4d64','#ff7d8c'], dots:'#ffe9a6', seeds:80, hard:0.9, shape:'straw', deco:'calyx' },
+  { id:'banana', name:'바나나 초코', core:'#fff3c4', shell:['#ffd84d','#fff09a'], drizzle:'#5e331d', seeds:85, hard:0.85 },
+  { id:'dubai', name:'두쫀쿠', core:'#a7cf62', shell:['#5f3820','#86532f'], dust:'#3d2213', seeds:48, hard:1.4, shape:'cookie' },
+  { id:'stick', name:'버터 스틱', core:'#fff0a0', shell:['#ffffff','#ffffff'], swatch:'#ffd21a', seeds:45, hard:1.1, shape:'stick', label:true },
+  { id:'butter', name:'버터 바삭', core:'#ffe36e', shell:['#fff1b8','#fff7d6'], seeds:40, hard:1.15, shape:'bar' },
+  { id:'mango', name:'망고', core:'#ffd060', shell:['#ff8e3c','#ffc15a'], seeds:85, hard:0.8 },
+  { id:'rose', name:'로제', core:'#fff4ec', shell:['#ff7f6a','#ffd6c8'], marble:true, seeds:75, hard:0.95 },
+  { id:'pastel', name:'파스텔', core:'#ffffff', shell:['#ffffff','#ffffff'], pastel:true, seeds:95, hard:0.75 },
+  { id:'ice', name:'아이스크림', core:'#fff0f6', shell:['#ffc2db','#fff4f9'], sprinkles:true, seeds:100, hard:0.7, shape:'scoop' },
+];
+let waxKind = WAX[0];
+function waxShape(n) {
+  const s = waxKind.shape;
+  if (s === 'apple') { const r = 1 - 0.2 * Math.max(0, n[1]) ** 10 - 0.08 * Math.max(0, -n[1]) ** 6; return [n[0] * r * 1.05, n[1] * r * 0.9, n[2] * r * 1.05]; }
+  if (s === 'straw') { const r = 1 - 0.38 * Math.max(0, -n[1]) ** 1.4; return [n[0] * r, n[1] * 1.08, n[2] * r]; }
+  if (s === 'stick') return stickShape(n);
+  if (s === 'bar') return [sgnp(n[0], 0.4) * 1.35, sgnp(n[1], 0.4) * 0.55, sgnp(n[2], 0.4) * 0.7];
+  if (s === 'cookie') return [n[0] * 1.25, n[1] * 0.55, n[2] * 1.25];
+  if (s === 'scoop') { const r = 1 + 0.05 * Math.sin(Math.atan2(n[2], n[0]) * 9) * Math.max(0, -n[1] + 0.2); return [n[0] * r, n[1] * 0.92, n[2] * r]; }
+  return [n[0], n[1] * 0.96, n[2]];
+}
+const hash3 = (x, y, z) => { const h = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return h - Math.floor(h); };
+function vnoise(x, y, z) { // smooth 3D value noise
+  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z), fx = x - ix, fy = y - iy, fz = z - iz;
+  const s = t => t * t * (3 - 2 * t), u = s(fx), v = s(fy), w = s(fz);
+  const L = (a, b, t) => a + (b - a) * t, H = (a, b, c) => hash3(ix + a, iy + b, iz + c);
+  return L(L(L(H(0, 0, 0), H(1, 0, 0), u), L(H(0, 1, 0), H(1, 1, 0), u), v), L(L(H(0, 0, 1), H(1, 0, 1), u), L(H(0, 1, 1), H(1, 1, 1), u), v), w);
+}
+let shell = null, frags = [], brokenArea = 0, totalArea = 1, waxDone = false, deco = null;
+const qTmp = new THREE.Quaternion(), vTmp = new THREE.Vector3(), axTmp = new THREE.Vector3();
+const cA = new THREE.Color(), cB = new THREE.Color();
+function shellColor(K, d, fragHue) {
+  const nz = vnoise(d[0] * 3 + 5, d[1] * 3, d[2] * 3);
+  cA.set(K.shell[0]); cB.set(K.shell[1]); cA.lerp(cB, nz * 0.9);
+  if (K.pastel) cA.setHSL(fragHue, 0.75, 0.82);
+  if (K.marble) { const m = 0.5 + 0.5 * Math.sin(d[0] * 7 + vnoise(d[0] * 4, d[1] * 4, d[2] * 4) * 6); cA.set(K.shell[0]).lerp(cB.set(K.shell[1]), m); }
+  if (K.drizzle && d[1] > -0.3 && Math.sin(d[1] * 16 + Math.sin(Math.atan2(d[2], d[0]) * 3) * 2.5) > 0.72) cA.set(K.drizzle);
+  if (K.dust) cA.lerp(cB.set(K.dust), Math.max(0, hash3(d[0] * 90, d[1] * 90, d[2] * 90) - 0.55) * 1.6);
+  if (K.dots) { for (const s of SPOTS) if (s[0] * d[0] + s[1] * d[1] + s[2] * d[2] > 0.9985) { cA.set(K.dots); break; } }
+  if (K.sprinkles) { for (let i = 0; i < SPOTS.length; i++) { const s = SPOTS[i]; if (s[0] * d[0] + s[1] * d[1] + s[2] * d[2] > 0.999) { cA.setHSL(i * 0.13 % 1, 0.8, 0.6); break; } } }
+  return cA;
+}
+const SPOTS = Array.from({ length:110 }, () => { const v = new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize(); return [v.x, v.y, v.z]; });
+function buildDeco() {
+  if (deco) { softGroup.remove(deco); deco = null; }
+  const K = toy.id === 'wax' ? waxKind : null;
+  if (toy.deco === 'foxtail') {
+    deco = new THREE.Group();
+    const fur = new THREE.MeshStandardMaterial({ color:toy.col, roughness:0.85, bumpMap:poreTex, bumpScale:0.3 });
+    const tail = new THREE.Mesh(new THREE.SphereGeometry(0.32, 24, 16), fur); tail.scale.set(0.9, 0.9, 1.9); tail.position.set(0, 0.25, -0.35); tail.rotation.x = -0.9; deco.add(tail);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 14), new THREE.MeshStandardMaterial({ color:'#ffffff', roughness:0.9 })); tip.position.set(0, 0.68, -0.72); deco.add(tip);
+    deco.userData = { dx:0, dy:-0.15, rz:0, anchor:'back' };
+  } else if (toy.deco === 'horns') {
+    deco = new THREE.Group();
+    const hm = new THREE.MeshStandardMaterial({ color:'#f3d9a8', roughness:0.5 });
+    for (const sx of [-1, 1]) { const h = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.055, 12, 24, Math.PI * 1.6), hm); h.position.set(sx * 0.55, -0.12, 0.2); h.rotation.set(0, sx * 1.2, sx > 0 ? 0.3 : Math.PI - 0.3); deco.add(h); }
+    deco.userData = { dx:0, dy:0, rz:0 };
+  } else if (toy.leaf) {
+    deco = new THREE.Mesh(new THREE.SphereGeometry(0.28, 24, 12), new THREE.MeshStandardMaterial({ color:0x7cc576, roughness:0.6 }));
+    deco.scale.set(1, 0.18, 0.5); deco.userData = { dx:0.12, dy:0.02, rz:-0.5 };
+  } else if (K && K.deco === 'stem') {
+    deco = new THREE.Group();
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.3, 10), new THREE.MeshStandardMaterial({ color:0x6b4428, roughness:0.8 }));
+    st.position.y = 0.1; st.rotation.z = 0.2; deco.add(st);
+    const lf = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 10), new THREE.MeshStandardMaterial({ color:0x6cbf4e, roughness:0.6 }));
+    lf.scale.set(1, 0.16, 0.45); lf.position.set(0.16, 0.16, 0); lf.rotation.z = -0.4; deco.add(lf);
+    deco.userData = { dx:0, dy:-0.02, rz:0 };
+  } else if (K && K.deco === 'calyx') {
+    deco = new THREE.Group();
+    for (let i = 0; i < 6; i++) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 8), new THREE.MeshStandardMaterial({ color:0x58b04a, roughness:0.6 }));
+      l.scale.set(1, 0.15, 0.4); const a = i / 6 * Math.PI * 2; l.position.set(Math.cos(a) * 0.15, 0.03, Math.sin(a) * 0.15); l.rotation.y = -a; l.rotation.z = -0.35; deco.add(l); }
+    deco.userData = { dx:0, dy:0.02, rz:0 };
+  }
+  if (deco) { deco.traverse(o => { o.castShadow = true; }); softGroup.add(deco); }
+}
+function buildShell() {
+  if (shell) { softGroup.remove(shell); shell.geometry.dispose(); shell = null; }
+  frags = []; brokenArea = 0; waxDone = false;
+  if (toy.id !== 'wax') return;
+  const K = waxKind;
+  const ico = new THREE.IcosahedronGeometry(1, 11), pa = ico.attributes.position, nT = pa.count / 3;
+  // irregular pieces: weighted spherical Voronoi with jagged borders -> big slabs and tiny flakes mixed
+  const seeds = Array.from({ length:K.seeds }, () => { const v = new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize(); return { d:[v.x, v.y, v.z], w:Math.pow(Math.random(), 1.8) * 1.6 + 0.35, tris:[] }; });
+  const triDir = [];
+  for (let t = 0; t < nT; t++) {
+    const A = pa.array, d = [0, 1, 2].map(a => (A[t * 9 + a] + A[t * 9 + 3 + a] + A[t * 9 + 6 + a]) / 3);
+    const l = Math.hypot(...d); d[0] /= l; d[1] /= l; d[2] /= l; triDir.push(d);
+    const jag = 1 + (vnoise(d[0] * 9, d[1] * 9, d[2] * 9) - 0.5) * 0.9;
+    let best = 0, bd = 1e9;
+    seeds.forEach((s, i) => { const dist = (1.0001 - (s.d[0] * d[0] + s.d[1] * d[1] + s.d[2] * d[2])) / (s.w * s.w) * jag * (1 + (hash3(t, i, 7) - 0.5) * 0.15); if (dist < bd) { bd = dist; best = i; } });
+    seeds[best].tris.push(t);
+  }
+  const place = v => { const s = waxShape(v), th = K.shape === 'cookie' ? 0.06 : 0.045; return [s[0] + v[0] * th, s[1] - minYShape + v[1] * th, s[2] + v[2] * th]; };
+  const pos = new Float32Array(nT * 9), col = new Float32Array(nT * 9);
+  let o = 0; totalArea = 0; const uvA = K.label ? new Float32Array(nT * 6) : null;
+  for (const s of seeds) {
+    if (!s.tris.length) continue;
+    const hue = Math.random();
+    const V = [];
+    for (const t of s.tris) for (let k = 0; k < 3; k++) {
+      const v = [pa.getX(t * 3 + k), pa.getY(t * 3 + k), pa.getZ(t * 3 + k)], P = place(v);
+      V.push(P); if (uvA) uvA.set(stickUV(P[0], P[1], P[2], STICK[1] + 0.045), (o + V.length - 1) * 2);
+      const c = shellColor(K, v, hue), sh = K.label ? 1 : 0.92 + hash3(t, k, 3) * 0.08;
+      col[o * 3 + V.length * 3 - 3] = c.r * sh; col[o * 3 + V.length * 3 - 2] = c.g * sh; col[o * 3 + V.length * 3 - 1] = c.b * sh;
+    }
+    const c = [0, 1, 2].map(a => V.reduce((m, p) => m + p[a], 0) / V.length);
+    const cd = new THREE.Vector3(...s.d);
+    let best = 0, bd = -2;
+    for (let i = 0; i < N; i += 2) { const d = nrm[i * 3] * cd.x + nrm[i * 3 + 1] * cd.y + nrm[i * 3 + 2] * cd.z; if (d > bd) { bd = d; best = i; } }
+    const lv = new Float32Array(V.length * 3); V.forEach((p, i) => { lv[i * 3] = p[0] - c[0]; lv[i * 3 + 1] = p[1] - c[1]; lv[i * 3 + 2] = p[2] - c[2]; });
+    const size = s.tris.length; totalArea += size;
+    frags.push({ o, nv:V.length, c, lv, anchor:best, off:[c[0] - rest[best * 3], c[1] - rest[best * 3 + 1], c[2] - rest[best * 3 + 2]], n:[cd.x, cd.y, cd.z],
+      state:0, size, strength:rnd(0.65, 1.35) * K.hard * (1 + Math.min(0.5, size / 220)), jit:rnd(0.6, 1.4), lift:0, tilt:new THREE.Quaternion(),
+      p:new THREE.Vector3(), v:new THREE.Vector3(), q:new THREE.Quaternion(), w:new THREE.Vector3(), landed:false, nb:[] });
+    o += V.length;
+  }
+  for (const f of frags) for (const g of frags) if (f !== g) { const d = Math.hypot(f.c[0] - g.c[0], f.c[1] - g.c[1], f.c[2] - g.c[2]); if (d < 0.5) f.nb.push(g); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); if (uvA) g.setAttribute('uv', new THREE.BufferAttribute(uvA, 2));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 6);
+  shell = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({ vertexColors:true, map:K.label ? labelTex : null, roughness:K.dust ? 0.75 : 0.3, clearcoat:K.dust ? 0.1 : 1, clearcoatRoughness:0.2, side:THREE.DoubleSide }));
+  shell.castShadow = true; softGroup.add(shell);
+}
+function fragCenter(f, out) { const a = f.anchor * 3; return out.set(rest[a] + disp[a] + f.off[0] + f.n[0] * f.lift, rest[a + 1] + disp[a + 1] + f.off[1] + f.n[1] * f.lift, rest[a + 2] + disp[a + 2] + f.off[2] + f.n[2] * f.lift); }
+let crackQueue = 0, tinyQueue = 0;
+function breakFrag(f) {
+  fragCenter(f, f.p); f.q.copy(f.tilt); f.state = 2; brokenArea += f.size;
+  const k = 1 / Math.sqrt(1 + f.size / 30);
+  f.v.set(f.n[0] * rnd(0.4, 1.4) + rnd(-0.4, 0.4), f.n[1] * rnd(0.2, 0.9) + rnd(0.4, 1.3) * k, f.n[2] * rnd(0.4, 1.4) + rnd(-0.4, 0.4));
+  f.w.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(rnd(3, 11) * k);
+  crackQueue += f.size;
+  for (const g of f.nb) if (g.state < 2) g.strength *= rnd(0.72, 0.92);   // crack spreads to the neighbours
+}
+function crackFrag(f) {
+  if (f.state) return; f.state = 1; f.lift = rnd(0.008, 0.035);
+  f.tilt.setFromAxisAngle(axTmp.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize(), rnd(0.04, 0.18)); tinyQueue++;
+}
+function pressWax(q, depth, pull) {
+  const reach = 0.28 + depth * 0.5 + pull * 0.35, power = 0.2 + depth * 1.55 + pull * 0.9;
+  for (const f of frags) {
+    if (f.state >= 2) continue;
+    const dx = f.c[0] - q.hr[0], dy = f.c[1] - q.hr[1], dz = f.c[2] - q.hr[2];
+    const p = power * Math.exp(-(dx * dx + dy * dy + dz * dz) / (reach * reach)) * f.jit * (q.jit[f.o % 7]);
+    if (p > f.strength) breakFrag(f);
+    else if (p > f.strength * 0.55) crackFrag(f);
+  }
+  if (!waxDone && brokenArea > totalArea * 0.92) { waxDone = true; setTimeout(() => flash('다 뿌셨다! 새 왁뿌볼 눌러봐요'), 700); }
+}
+function intactNear(hr) {
+  let a = 0, b = 0;
+  for (const f of frags) { const d = Math.hypot(f.c[0] - hr[0], f.c[1] - hr[1], f.c[2] - hr[2]); if (d < 0.45) { b += f.size; if (f.state < 2) a += f.size * (f.state ? 0.5 : 1); } }
+  return b ? a / b : 0;
+}
+function updateShell(dt) {
+  if (!shell) return;
+  const arr = shell.geometry.attributes.position.array;
+  let landed = 0;
+  for (const f of frags) {
+    const o3 = f.o * 3;
+    if (f.state < 2) {
+      fragCenter(f, vTmp); const cx = vTmp.x, cy = vTmp.y, cz = vTmp.z;
+      if (f.state === 1) {
+        const a = f.anchor * 3, sp = Math.abs(vel[a]) + Math.abs(vel[a + 1]) + Math.abs(vel[a + 2]);
+        if (sp > 2.5 && Math.random() < 0.04) breakFrag(f);
+        for (let i = 0; i < f.nv * 3; i += 3) { vTmp.set(f.lv[i], f.lv[i + 1], f.lv[i + 2]).applyQuaternion(f.tilt); arr[o3 + i] = cx + vTmp.x; arr[o3 + i + 1] = cy + vTmp.y; arr[o3 + i + 2] = cz + vTmp.z; }
+      } else for (let i = 0; i < f.nv * 3; i += 3) { arr[o3 + i] = cx + f.lv[i]; arr[o3 + i + 1] = cy + f.lv[i + 1]; arr[o3 + i + 2] = cz + f.lv[i + 2]; }
+      continue;
+    }
+    if (f.state === 3) continue;
+    f.v.y -= 7.5 * dt; f.p.addScaledVector(f.v, dt);
+    const wl = f.w.length(); if (wl > 0.01) { qTmp.setFromAxisAngle(axTmp.copy(f.w).divideScalar(wl), wl * dt); f.q.premultiply(qTmp); }
+    let minY = 1e9;
+    for (let i = 0; i < f.nv * 3; i += 3) { vTmp.set(f.lv[i], f.lv[i + 1], f.lv[i + 2]).applyQuaternion(f.q); arr[o3 + i] = f.p.x + vTmp.x; arr[o3 + i + 1] = f.p.y + vTmp.y; arr[o3 + i + 2] = f.p.z + vTmp.z; minY = Math.min(minY, arr[o3 + i + 1]); }
+    const onPlate = Math.hypot(f.p.x, f.p.z) < 2.1;
+    if (onPlate && minY < 0.005) {
+      const lift = 0.005 - minY; f.p.y += lift; for (let i = 1; i < f.nv * 3; i += 3) arr[o3 + i] += lift;
+      if (!f.landed && f.v.y < -0.6) { f.landed = true; landed++; landSound(f); }
+      f.v.y = Math.abs(f.v.y) * 0.22; f.v.x *= 0.55; f.v.z *= 0.55; f.w.multiplyScalar(0.55);
+      if (f.v.lengthSq() < 0.03 && f.w.lengthSq() < 0.3) f.state = 3;
+    }
+    if (f.p.y < -6) f.state = 3;
+  }
+  if (crackQueue) { crackle(crackQueue); crackQueue = 0; }
+  if (tinyQueue) { tinyCrack(tinyQueue); tinyQueue = 0; }
+  shell.geometry.attributes.position.needsUpdate = true; shell.geometry.computeVertexNormals();
+}
+
+// ---------- keycaps ----------
+const KEY_BIND = 'qweasdzxc', KEY_BIND2 = '789456123';
+const KEYSETS = [
+  { id:'pastel', name:'파스텔', cols:['#ffd3de','#fff0b8','#c8f0dc','#c9d8ff','#ffffff','#ffdcbc','#e3d4ff','#bff0ef','#ff9fb6'], legend:'#4a2f45',
+    labels:['말','랑','이','꾹','뽁','딸','힐','링','♥'], board:'#8a76df', inner:'#2c2448', profile:'cherry', glow:'rgb', mat:'pbt' },
+  { id:'jelly', name:'투명 젤리', cols:['#ff9fbd','#9fd8ff','#b8f59a','#ffe680','#d2b3ff','#ffb98a','#8af0e0','#ffc0f0','#ffffff'], legend:'#ffffff',
+    labels:['Q','W','E','A','S','D','Z','X','C'], board:'#f1ecff', inner:'#ffffff', profile:'cherry', glow:'rgb', mat:'abs', clear:true },
+  { id:'retro', name:'레트로', cols:['#e8e0cc','#e8e0cc','#e8e0cc','#e8e0cc','#c94a3a','#e8e0cc','#9c978a','#9c978a','#9c978a'], legend:'#33322e',
+    labels:['F1','F2','F3','A','↵','D','Z','X','C'], board:'#d6cdb8', inner:'#4a463e', profile:'sa', glow:'none', mat:'pbt' },
+  { id:'black', name:'블랙 RGB', cols:Array(9).fill('#1d1e24'), legend:'#ffffff', labels:['1','2','3','4','5','6','7','8','9'],
+    board:'#141518', inner:'#0b0b0d', profile:'cherry', glow:'strong', mat:'abs', shine:true },
+  { id:'wood', name:'우드', cols:['#c99766','#b07e52','#d8aa78','#b07e52','#e0b98b','#a97549','#d1a070','#b88757','#c99766'], legend:'#3c2414',
+    labels:['木','숲','잎','꾹','♣','딸','곰','솔','링'], board:'#6b4a2e', inner:'#2e2015', profile:'sa', glow:'warm', mat:'wood', wood:true },
+  { id:'marsh', name:'마시멜로', cols:['#ffe3ec','#fff6d9','#e2f7ec','#e3ecff','#ffffff','#ffe9da','#efe3ff','#dff7f7','#ffd0dd'], legend:'#c4688a',
+    labels:['♡','☆','♪','꾹','뽀','용','말','랑','♥'], board:'#ffd6e4', inner:'#f7b9cf', profile:'dome', glow:'rgb', mat:'silicone' },
+];
+let keySet = KEYSETS[0];
+const PROFILES = {
+  cherry:{ sy:0.22, e:0.26, taper:0.16, dish:0.035, top:0.205 },
+  sa:{ sy:0.3, e:0.3, taper:0.24, dish:0.05, top:0.27 },
+  dome:{ sy:0.25, e:0.55, taper:0.12, dish:-0.06, top:0.3 },
+};
+const keys = [];
+function roundBox(sx, sy, sz, e, taper, dish) {
+  const g = new THREE.SphereGeometry(1, 40, 30), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    let x = sgnp(p.getX(i), e) * sx, y = sgnp(p.getY(i), e) * sy, z = sgnp(p.getZ(i), e) * sz;
+    const tp = 1 - taper * (y + sy) / (2 * sy); x *= tp; z *= tp;
+    if (dish && y > sy * 0.6) y -= dish * Math.max(0, 1 - (x * x + z * z) / (sx * sx * 0.75)) * Math.min(1, (y - sy * 0.6) / (sy * 0.3));
+    p.setXYZ(i, x, y, z);
+  }
+  g.computeVertexNormals(); return g;
+}
+function buildKeys() {
+  while (keyGroup.children.length) { const o = keyGroup.children.pop(); o.traverse(m => { if (m.geometry) m.geometry.dispose(); }); }
+  keys.length = 0;
+  const S = keySet, P = PROFILES[S.profile];
+  const boardMat = S.wood ? new THREE.MeshStandardMaterial({ map:woodTex, color:S.board, roughness:0.6 }) : new THREE.MeshPhysicalMaterial({ color:S.board, roughness:0.4, clearcoat:0.6, metalness:S.id === 'black' ? 0.4 : 0 });
+  const board = new THREE.Mesh(roundBox(1.62, 0.17, 1.62, 0.22, 0, 0), boardMat);
+  board.position.y = 0.05; board.castShadow = board.receiveShadow = true; keyGroup.add(board);
+  const plateIn = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 2.9), new THREE.MeshStandardMaterial({ color:S.inner, roughness:0.7, metalness:0.3 }));
+  plateIn.rotation.x = -Math.PI / 2; plateIn.position.y = 0.225; keyGroup.add(plateIn);
+  const kg = roundBox(0.42, P.sy, 0.42, P.e, P.taper, P.dish);
+  const stemG = new THREE.BoxGeometry(0.16, 0.2, 0.16);
+  for (let i = 0; i < 9; i++) {
+    const x = (i % 3 - 1) * 0.95, z = (Math.floor(i / 3) - 1) * 0.95;
+    let mat;
+    if (S.clear) mat = new THREE.MeshPhysicalMaterial({ color:S.cols[i], roughness:0.12, clearcoat:1, transparent:true, opacity:0.5, depthWrite:false });
+    else if (S.wood) { const t = new THREE.CanvasTexture(woodCanvas(S.cols[i], '#4a2a14', 256, i + 3)); t.encoding = THREE.sRGBEncoding; mat = new THREE.MeshStandardMaterial({ map:t, roughness:0.7 }); }
+    else if (S.mat === 'silicone') mat = new THREE.MeshPhysicalMaterial({ color:S.cols[i], roughness:0.75, bumpMap:poreTex, bumpScale:0.15 });
+    else mat = new THREE.MeshPhysicalMaterial({ color:S.cols[i], roughness:S.mat === 'pbt' ? 0.62 : 0.3, clearcoat:S.mat === 'abs' ? 0.5 : 0.05, bumpMap:S.mat === 'pbt' ? poreTex : null, bumpScale:0.06 });
+    const m = new THREE.Mesh(kg, mat); m.castShadow = true; m.receiveShadow = !S.clear;
+    if (S.clear) { const stem = new THREE.Mesh(stemG, new THREE.MeshStandardMaterial({ color:'#ff4a6b', roughness:0.4 })); stem.position.y = -P.sy * 0.4; m.add(stem); }
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+    const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding;
+    const lab = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.46), new THREE.MeshBasicMaterial({ map:tex, transparent:true, depthWrite:false, toneMapped:!S.shine }));
+    lab.rotation.x = -Math.PI / 2; lab.position.y = P.top + (P.dish < 0 ? 0.03 : 0); m.add(lab);
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ color:'#ff8fc8', transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false }));
+    glow.rotation.x = -Math.PI / 2; glow.position.set(x, 0.235, z); keyGroup.add(glow);
+    const by = 0.235 + 0.06 + P.sy;
+    m.position.set(x, by, z); m.userData.key = i; keyGroup.add(m);
+    keys.push({ m, cv, tex, lab, glow, by, y:0, v:0, down:false, armed:false, clicked:false, hue:i / 9 });
+  }
+  drawKeyLabels();
+}
+function drawKeyLabels() {
+  const S = keySet;
+  keys.forEach((k, i) => { const c = k.cv.getContext('2d'); c.clearRect(0, 0, 256, 256);
+    const L = S.labels[i]; c.fillStyle = S.id === 'pastel' && i === 8 ? '#ffffff' : S.legend;
+    c.font = `${L.length > 1 ? 105 : 150}px Jua, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    if (S.wood) { c.globalAlpha = 0.85; }
+    c.fillText(L, 128, 140); c.globalAlpha = 1; k.tex.needsUpdate = true; });
+}
+if (document.fonts) document.fonts.ready.then(() => keys.length && drawKeyLabels());
+function stepKeys(dt) {
+  const h = dt / 4, now = performance.now() / 1000, S = keySet, X = SW(), TRAVEL = X.travel, trig = X.type === 'tactile' || X.type === 'topre' ? 0.3 : 0.45;
+  for (const k of keys) {
+    for (let s = 0; s < 4; s++) {
+      const target = k.down ? -TRAVEL : 0, kk = k.down ? 1500 / Math.pow(X.force, 0.7) : 950 * X.force;
+      k.v += (kk * (target - k.y) - 40 * k.v) * h; k.y += k.v * h;
+      if (k.down && !k.clicked && k.y < -TRAVEL * trig) { k.clicked = true; keySound('click', k); }
+      if (k.y <= -TRAVEL) { k.y = -TRAVEL; if (k.v < 0) { if (!k.armed) { k.armed = true; keySound('down', k, -k.v); } k.v = 0; } }
+      if (!k.down && k.armed && k.y > -0.012 && k.v > 0) { k.armed = false; keySound('up', k); }
+      if (k.y > 0.008) { k.y = 0.008; k.v = -k.v * 0.25; }
+    }
+    if (!k.down && k.y > -0.03) k.clicked = false;
+    k.m.position.y = k.by + k.y;
+    const idle = S.glow === 'strong' ? 0.45 : 0, tgt = k.down ? 1 : idle;
+    if (S.glow === 'none') k.glow.material.opacity = 0;
+    else k.glow.material.opacity += (tgt - k.glow.material.opacity) * Math.min(1, dt * (k.down ? 20 : 4));
+    if (S.glow === 'warm') k.glow.material.color.setHSL(0.09, 0.9, 0.55);
+    else k.glow.material.color.setHSL((k.hue + (S.glow === 'strong' ? (k.m.position.x + k.m.position.z) * 0.15 : 0) + now / 5) % 1, 0.95, 0.6);
+    if (S.shine) k.lab.material.color.setHSL((k.hue + now / 5) % 1, 0.9, 0.7);
+  }
+}
+function keyPress(i, on) {
+  const k = keys[i]; if (!k || k.down === on) return;
+  k.down = on;
+  if (!on) { haptic(6); relieve(innerWidth / 2, innerHeight * 0.35); }
+}
+
+// ---------- slime kinds & parts ----------
+const SLIME = [
+  { id:'clear', name:'클리어', col:'#a8d6ff', opacity:0.74, gloss:true, glitter:true, snd:'slime', sf:520, k:16, c:3.0, plastic:2.2 },
+  { id:'sand', name:'모래', col:'#ff4f4a', opacity:0.86, gloss:true, specks:'#3a1d1a', snd:'sand', sf:1500, k:20, c:3.6, plastic:2.6 },
+  { id:'sherbet', name:'샤베트', col:'#ffc2a8', opacity:1, matte:true, sherbet:true, snd:'sherbet', sf:1800, k:24, c:4.0, plastic:2.8 },
+  { id:'butter', name:'버터', col:'#ffe48a', opacity:1, satin:true, snd:'butterS', sf:380, k:10, c:4.8, plastic:3.2 },
+  { id:'stick', name:'버터 스틱', col:'#ffd21a', opacity:1, satin:true, label:true, shape:'stick', snd:'butterS', sf:380, k:14, c:4.6, plastic:2.6 },
+  { id:'soap', name:'비누', col:'#f5f5f0', opacity:1, satin:true, snd:'soapS', sf:2000, k:20, c:3.8, plastic:2.6 },
+  { id:'crunch', name:'크런치', col:'#cbb8ff', opacity:0.82, gloss:true, snd:'crunch', sf:1400, k:18, c:3.2, plastic:2.2, beads:true },
+  { id:'milk', name:'우유', col:'#f8f4ee', opacity:1, gloss:true, snd:'slime', sf:480, k:15, c:3.0, plastic:2.4 },
+  { id:'cloud', name:'구름', col:'#d6ecff', opacity:1, matte:true, snd:'butter', sf:600, k:9, c:5.2, plastic:3.4, fluffy:true },
+];
+let slimeKind = SLIME[0];
+const PART_TYPES = [
+  { id:'heart', name:'하트' }, { id:'star', name:'별' }, { id:'fruit', name:'과일칩' },
+  { id:'pearl', name:'진주' }, { id:'sprinkle', name:'스프링클' }, { id:'bear', name:'곰젤리' },
+];
+const partsOn = new Set(['heart', 'pearl']);
+let partMeshes = [];
+const mtx = new THREE.Matrix4(), pq = new THREE.Quaternion(), pv = new THREE.Vector3(), ps = new THREE.Vector3(), zAx = new THREE.Vector3(0, 0, 1);
+function shapeGeo(pts, depth) {
+  const sh = new THREE.Shape(); pts.forEach((p, i) => i ? sh.lineTo(p[0], p[1]) : sh.moveTo(p[0], p[1]));
+  const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled:true, bevelThickness:depth * 0.5, bevelSize:depth * 0.5, bevelSegments:3, curveSegments:12 });
+  g.center(); return g;
+}
+const heartPts = Array.from({ length:40 }, (_, i) => { const t = i / 40 * Math.PI * 2; return [16 * Math.sin(t) ** 3 / 160, (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 160]; });
+const starPts = Array.from({ length:10 }, (_, i) => { const a = i / 10 * Math.PI * 2 + Math.PI / 2, r = i % 2 ? 0.045 : 0.11; return [Math.cos(a) * r, Math.sin(a) * r]; });
+function fruitTex() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d');
+  x.fillStyle = '#ff9a2e'; x.beginPath(); x.arc(64, 64, 62, 0, 7); x.fill();
+  x.fillStyle = '#fff2c2'; x.beginPath(); x.arc(64, 64, 54, 0, 7); x.fill();
+  for (let i = 0; i < 8; i++) { x.fillStyle = '#ffb347'; x.beginPath(); x.moveTo(64, 64); x.arc(64, 64, 50, i / 8 * 6.283 + 0.05, (i + 1) / 8 * 6.283 - 0.05); x.fill(); }
+  const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t;
+}
+const PART_DEF = {
+  heart:{ n:7, geo:() => shapeGeo(heartPts, 0.03), mat:() => new THREE.MeshPhysicalMaterial({ color:'#ff5c8a', roughness:0.25, clearcoat:1 }), scale:[0.9, 1.3], inset:0.06 },
+  star:{ n:7, geo:() => shapeGeo(starPts, 0.025), mat:() => new THREE.MeshPhysicalMaterial({ color:'#ffd23f', roughness:0.25, metalness:0.3, clearcoat:1 }), scale:[0.8, 1.2], inset:0.06 },
+  fruit:{ n:5, geo:() => new THREE.CylinderGeometry(0.11, 0.11, 0.025, 28).rotateX(Math.PI / 2), mat:() => new THREE.MeshStandardMaterial({ map:fruitTex(), roughness:0.5 }), scale:[0.8, 1.15], inset:0.05 },
+  pearl:{ n:16, geo:() => new THREE.SphereGeometry(0.05, 20, 14), mat:() => new THREE.MeshPhysicalMaterial({ color:'#fffaf2', roughness:0.12, metalness:0.15, clearcoat:1 }), scale:[0.7, 1.4], inset:0.03 },
+  sprinkle:{ n:45, geo:() => new THREE.CylinderGeometry(0.014, 0.014, 0.09, 8).rotateX(Math.PI / 2), mat:() => new THREE.MeshStandardMaterial({ roughness:0.4 }), scale:[0.8, 1.2], inset:0.0, colors:true },
+  bear:{ n:5, geo:() => { const g = new THREE.SphereGeometry(0.07, 16, 12); g.scale(1, 1.15, 0.7); return g; }, mat:() => new THREE.MeshPhysicalMaterial({ roughness:0.15, clearcoat:1, transparent:true, opacity:0.85 }), scale:[0.9, 1.2], inset:0.05, colors:true, ears:true },
+  bead:{ n:150, geo:() => new THREE.SphereGeometry(0.038, 14, 10), mat:() => new THREE.MeshPhysicalMaterial({ roughness:0.08, clearcoat:1, transparent:true, opacity:0.9 }), scale:[0.8, 1.2], inset:0.0, colors:true },
+};
+function buildParts() {
+  for (const p of partMeshes) { softGroup.remove(p.im); p.im.geometry.dispose(); }
+  partMeshes = [];
+  if (toy.id !== 'slime') return;
+  const types = [...partsOn]; if (slimeKind.beads) types.push('bead');
+  const opaque = slimeKind.opacity >= 1;
+  for (const id of types) {
+    const D = PART_DEF[id], im = new THREE.InstancedMesh(D.geo(), D.mat(), D.n * (D.ears ? 1 : 1));
+    im.castShadow = true; im.frustumCulled = false;
+    const items = [];
+    for (let i = 0; i < D.n; i++) {
+      let a; do { a = Math.floor(Math.random() * N); } while (nrm[a * 3 + 1] < -0.35);
+      const n = new THREE.Vector3(nrm[a * 3], nrm[a * 3 + 1], nrm[a * 3 + 2]);
+      const q = new THREE.Quaternion().setFromUnitVectors(zAx, n).multiply(new THREE.Quaternion().setFromAxisAngle(zAx, rnd(0, 6.28)));
+      if (id === 'sprinkle' || id === 'pearl' || id === 'bead') q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), rnd(-1.2, 1.2)));
+      items.push({ a, q, s:rnd(...D.scale), inset:opaque ? D.inset * 0.3 : D.inset + rnd(0, 0.12) });
+      if (D.colors) im.setColorAt(i, new THREE.Color().setHSL(Math.random(), id === 'bead' ? 0.7 : 0.8, id === 'bead' ? 0.75 : 0.6));
+    }
+    if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    softGroup.add(im); partMeshes.push({ im, items });
+  }
+  updateParts();
+}
+function updateParts() {
+  for (const p of partMeshes) {
+    p.items.forEach((it, i) => {
+      const j = it.a * 3;
+      pv.set(rest[j] + disp[j] - nrm[j] * it.inset, rest[j + 1] + disp[j + 1] - nrm[j + 1] * it.inset, rest[j + 2] + disp[j + 2] - nrm[j + 2] * it.inset);
+      ps.setScalar(it.s); mtx.compose(pv, it.q, ps); p.im.setMatrixAt(i, mtx);
+    });
+    p.im.instanceMatrix.needsUpdate = true;
+  }
+}
+
+// pointers: id -> {mode, ...}
+const ptrs = new Map();
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), tmpV = new THREE.Vector3(), invQ = new THREE.Quaternion();
+function setNdc(e) { const r = renderer.domElement.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(ndc, camera); }
+
+function step(dt) {
+  const softV = +$('soft').value / 100, slow = $('slow').checked;
+  let K = toy.k * (1.7 - softV * 1.2), C = toy.c;
+  if (slow) { K *= 0.07; C = Math.max(C, 7); }
+  const now = performance.now() / 1000, P = [], R = toy.radius || 1;
+  for (const q of ptrs.values()) {
+    if (q.mode !== 'press') continue;
+    let depth = Math.min(0.6, 0.14 + (now - q.t0) * 1.1) * (q.stretch ? 0.35 : 1);
+    if (shell) { pressWax(q, depth, Math.hypot(...q.drag)); depth *= 1 - 0.6 * intactNear(q.hr); }
+    P.push({ hr:q.hr, tx:q.dir[0] * depth + q.drag[0], ty:q.dir[1] * depth + q.drag[1], tz:q.dir[2] * depth + q.drag[2], r2:((q.stretch ? 0.62 : 0.42) * R) ** 2 });
+  }
+  let inward = 0;
+  for (let i = 0; i < N * 3; i += 3) { const d = -(disp[i] * nrm[i] + disp[i + 1] * nrm[i + 1] + disp[i + 2] * nrm[i + 2]); if (d > 0) inward += d; }
+  const bulge = Math.min(0.3, inward / N * 2.4);
+  const sub = 3, h = dt / sub, pl = toy.plastic || 0;
+  let sumFV = 0, sumF = 0, sumV = 0;
+  for (let s = 0; s < sub; s++) {
+    const last = s === sub - 1;
+    for (let i = 0; i < N * 3; i += 3) {
+      if (pl) {
+        const r = P.length ? pl * h : 0;
+        for (let a = 0; a < 3; a++) mem[i + a] += (disp[i + a] - mem[i + a]) * r - mem[i + a] * 0.3 * h;
+      }
+      let ax = K * (mem[i] + nrm[i] * bulge - disp[i]) - C * vel[i];
+      let ay = K * (mem[i + 1] + nrm[i + 1] * bulge - disp[i + 1]) - C * vel[i + 1];
+      let az = K * (mem[i + 2] + nrm[i + 2] * bulge - disp[i + 2]) - C * vel[i + 2];
+      for (const q of P) {
+        const dx = rest[i] - q.hr[0], dy = rest[i + 1] - q.hr[1], dz = rest[i + 2] - q.hr[2];
+        const f = Math.exp(-(dx * dx + dy * dy + dz * dz) / q.r2);
+        if (f < 0.01) continue;
+        ax += f * (420 * (q.tx - disp[i]) - 24 * vel[i]);
+        ay += f * (420 * (q.ty - disp[i + 1]) - 24 * vel[i + 1]);
+        az += f * (420 * (q.tz - disp[i + 2]) - 24 * vel[i + 2]);
+        if (last) { sumF += f; sumFV += f * Math.hypot(vel[i], vel[i + 1], vel[i + 2]); }
+      }
+      vel[i] += ax * h; vel[i + 1] += ay * h; vel[i + 2] += az * h;
+      disp[i] += vel[i] * h; disp[i + 1] += vel[i + 1] * h; disp[i + 2] += vel[i + 2] * h;
+      if (rest[i + 1] + disp[i + 1] < 0) { disp[i + 1] = -rest[i + 1]; vel[i + 1] *= -0.2; }
+      if (last) sumV += Math.abs(vel[i]) + Math.abs(vel[i + 1]) + Math.abs(vel[i + 2]);
+    }
+  }
+  const local = sumF > 0 ? sumFV / sumF : 0;
+  act = clamp(Math.max(local / 1.4, sumV / N * 2.2), 0, 1);
+}
+
+// ---------- realistic sound ----------
+// Every sound is built from recorded-style "grains": thousands of tiny decaying clicks and pops,
+// the way real foam (air cells popping), slime (wet bubbles) and wax (micro fractures) actually sound.
+let loud = null, ac = null, out = null, muted = false, tex = null, unlocked = false;
+const B = {};
+function silentWav() {
+  const n = 4000, buf = new ArrayBuffer(44 + n), v = new DataView(buf), w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+  return URL.createObjectURL(new Blob([buf], { type:'audio/wav' }));
+}
+let unlockEl = null;
+function grain(d, sr, t0, f, decay, amp, chirp = 1) {
+  const n0 = Math.floor(t0 * sr), len = Math.min(d.length - n0, Math.floor(sr * decay * 6));
+  let ph = Math.random() * 6.28, fr = f; const k = Math.pow(chirp, 1 / Math.max(1, len));
+  for (let i = 0; i < len; i++) { d[n0 + i] += amp * Math.sin(ph) * Math.exp(-i / sr / decay); ph += 6.2832 * fr / sr; fr *= k; }
+}
+function makeBuf(sec, fill) {
+  const sr = ac.sampleRate, b = ac.createBuffer(1, Math.floor(sec * sr), sr), d = b.getChannelData(0);
+  fill(d, sr, sec);
+  let m = 0; for (let i = 0; i < d.length; i++) m = Math.max(m, Math.abs(d[i]));
+  if (m > 0) for (let i = 0; i < d.length; i++) d[i] *= 0.95 / m;
+  return b;
+}
+function hiss(d, sr, amp, smooth) { let l = 0; for (let i = 0; i < d.length; i++) { l += (Math.random() * 2 - 1 - l) * smooth; d[i] += l * amp; } }
+function buildBuffers() {
+  // foam: dense crinkle of air cells + soft airy hiss (loopable)
+  // foam: soft air pushed through open cells ("fsshh"), slowly fluttering, with only a whisper of cell crackle
+  B.foam = makeBuf(2, (d, sr, s) => {
+    const k1 = Math.floor(sr / 1400 / 2), k2 = Math.floor(sr / 260 / 2), h1 = new Float32Array(k1), h2 = new Float32Array(k2); let a1 = 0, a2 = 0, m = 0, mt = 1;
+    for (let i = 0; i < d.length; i++) {
+      const w = Math.random() * 2 - 1; a1 += w - h1[i % k1]; h1[i % k1] = w; a2 += w - h2[i % k2]; h2[i % k2] = w;
+      if (i % 600 === 0) mt = 0.35 + Math.random() * 0.9; m += (mt - m) * 0.0015;
+      d[i] = (a1 / k1 - a2 / k2) * m * 3;
+    }
+    for (let i = 0; i < 90; i++) grain(d, sr, Math.random() * (s - 0.02), rnd(1800, 4500), rnd(0.0003, 0.0009), rnd(0.03, 0.09));
+  });
+  // rubbery stick-slip creak (the "뽀드득" of fingers squeezing foam skin): a jittery pulse train ringing a small resonance
+  for (let v = 0; v < 6; v++) B['creak' + v] = makeBuf(0.16, (d, sr) => {
+    const dur = rnd(0.04, 0.12), f0 = rnd(70, 190), res = rnd(700, 1600); let t = 0;
+    while (t < dur) { const e = Math.sin(Math.PI * t / dur); grain(d, sr, t, res * rnd(0.9, 1.1), 0.0012, e * rnd(0.6, 1)); grain(d, sr, t, res * 2.1, 0.0005, e * 0.4); t += (1 / f0) * rnd(0.8, 1.25); } });
+  // soft cushion "puff" when the finger sinks in
+  B.pff = makeBuf(0.25, (d, sr) => { let l = 0, l2 = 0; for (let i = 0; i < d.length; i++) { const t = i / sr; l += (Math.random() * 2 - 1 - l) * 0.06; l2 += (l - l2) * 0.15; d[i] = l2 * Math.min(1, t / 0.006) * Math.exp(-t / 0.05); } grain(d, sr, 0, 110, 0.02, 1.2); });
+  // wet kneading squelch (tuned to the watermelon squishy clip): short resonant noise blobs 220-800Hz that glide, + soft finger thumps
+  B.squelch = makeBuf(2, (d, sr, s) => {
+    const blob = (t0, dur, f0, f1, Q, amp) => { const n0 = Math.floor(t0 * sr), L = Math.floor(dur * sr); if (n0 + L >= d.length) return;
+      let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+      for (let i = 0; i < L; i++) { const f = f0 + (f1 - f0) * i / L, w = 6.2832 * f / sr, al = Math.sin(w) / (2 * Q), a0 = 1 + al, x = (Math.random() * 2 - 1) * 1.73;
+        const y = (al / a0) * x - (al / a0) * x2 + (2 * Math.cos(w) / a0) * y1 - ((1 - al) / a0) * y2; x2 = x1; x1 = x; y2 = y1; y1 = y;
+        const t = i / sr; d[n0 + i] += amp * y * Math.min(1, t / 0.002) * Math.exp(-t / (dur * 0.3)); } };
+    let t = 0; while ((t += -Math.log(1 - Math.random()) / 70) < s - 0.05) { const f0 = rnd(220, 800); blob(t, rnd(0.012, 0.045), f0, f0 * [0.6, 1.5, 1][Math.floor(Math.random() * 3)], rnd(2, 5), Math.pow(Math.min(1, 0.04 * Math.pow(1 / Math.max(1e-4, Math.random()), 0.75)), 0.6)); }
+    t = 0; while ((t += -Math.log(1 - Math.random()) / 14) < s - 0.1) grain(d, sr, t, rnd(70, 150), rnd(0.015, 0.035), rnd(0.025, 0.05));
+  });
+  // slow-rise recovery: very faint, sparse crinkle as cells refill
+  B.foamRise = makeBuf(2, (d, sr, s) => { hiss(d, sr, 0.05, 0.08); for (let i = 0; i < 160; i++) grain(d, sr, Math.random() * (s - 0.02), rnd(2000, 6000), rnd(0.0002, 0.0006), rnd(0.05, 0.3)); });
+  // slime: wet bubble pops with rising pitch + low goopy body
+  B.slime = makeBuf(2, (d, sr, s) => { hiss(d, sr, 0.35, 0.03); for (let i = 0; i < 170; i++) grain(d, sr, Math.random() * (s - 0.05), rnd(350, 1300), rnd(0.004, 0.011), rnd(0.3, 0.9), rnd(1.3, 2.2)); });
+  // jelly: rubbery, few low pops + slick hiss
+  B.jelly = makeBuf(2, (d, sr, s) => { hiss(d, sr, 0.3, 0.06); for (let i = 0; i < 120; i++) grain(d, sr, Math.random() * (s - 0.05), rnd(250, 700), rnd(0.006, 0.015), rnd(0.2, 0.6), rnd(0.7, 1.4)); });
+  // wax fracture burst: sharp broadband ticks front-loaded
+  B.wax = makeBuf(0.5, (d, sr, s) => { for (let i = 0; i < 260; i++) grain(d, sr, Math.pow(Math.random(), 2.2) * 0.42, rnd(1500, 9000), rnd(0.00015, 0.0008), rnd(0.3, 1));
+    for (let i = 0; i < 25; i++) grain(d, sr, Math.pow(Math.random(), 2) * 0.3, rnd(300, 900), rnd(0.002, 0.006), rnd(0.3, 0.7)); });
+  // keycap parts
+  B.thock = makeBuf(0.12, (d, sr) => { grain(d, sr, 0, 320, 0.012, 1); grain(d, sr, 0, 610, 0.006, 0.5); grain(d, sr, 0, 1450, 0.0025, 0.35);
+    for (let i = 0; i < 40; i++) grain(d, sr, Math.random() * 0.004, rnd(2000, 6000), 0.0003, rnd(0.1, 0.35)); });
+  B.clack = makeBuf(0.08, (d, sr) => { grain(d, sr, 0, 1150, 0.004, 0.8); grain(d, sr, 0, 2300, 0.0025, 0.6);
+    for (let i = 0; i < 30; i++) grain(d, sr, Math.random() * 0.003, rnd(2500, 7000), 0.0003, rnd(0.1, 0.4)); });
+  B.click = makeBuf(0.05, (d, sr) => { grain(d, sr, 0, 4300, 0.0012, 1); grain(d, sr, 0.0035, 3100, 0.0015, 0.7); grain(d, sr, 0, 7200, 0.0005, 0.5); });
+  B.soft = makeBuf(0.1, (d, sr) => { grain(d, sr, 0, 180, 0.01, 1); hiss(d, sr, 0.1, 0.05); });
+  B.tiny = makeBuf(0.06, (d, sr) => { for (let i = 0; i < 12; i++) grain(d, sr, Math.random() * 0.02, rnd(2500, 8000), rnd(0.0002, 0.0006), rnd(0.3, 1)); });
+  for (let v = 0; v < 3; v++) B['tick' + v] = makeBuf(0.05, (d, sr) => { grain(d, sr, 0, rnd(1800, 3800), rnd(0.0008, 0.002), 1); grain(d, sr, 0.001, rnd(4000, 7000), 0.0005, 0.6); grain(d, sr, 0, rnd(500, 900), 0.003, 0.35); });
+  // sherbet slime: icy, sugary fine crunch; butter: soft smooth smoosh; crunch: popping beads
+  B.sherbet = makeBuf(2, (d, sr, s) => { hiss(d, sr, 0.2, 0.4); for (let i = 0; i < 1400; i++) grain(d, sr, Math.random() * (s - 0.01), rnd(2500, 9000), rnd(0.0002, 0.0007), rnd(0.15, 0.6)); });
+  B.butter = makeBuf(2, (d, sr, s) => { hiss(d, sr, 0.6, 0.015); for (let i = 0; i < 60; i++) grain(d, sr, Math.random() * (s - 0.05), rnd(150, 420), rnd(0.008, 0.02), rnd(0.15, 0.4), rnd(1.1, 1.5)); });
+  // ---- crisp family, tuned against reference ASMR clips (spectrum balance + crackle density) ----
+  const pareto = () => Math.min(1, 0.04 * Math.pow(1 / Math.max(1e-4, Math.random()), 0.75));
+  const ngrain = (d, sr, t0, amp, f1, f2, tn, ts, mix, k) => {
+    const n0 = Math.floor(t0 * sr), L = Math.floor(sr * Math.max(tn, ts) * 7); if (n0 + L >= d.length) return;
+    const f = rnd(f1, f2), ph = Math.random() * 6.28, sk = Math.sqrt(k); let acc = 0; const hist = new Float32Array(k);
+    for (let i = 0; i < L; i++) {
+      const w = Math.random() * 2 - 1; acc += w - hist[i % k]; hist[i % k] = w;
+      const t = i / sr; d[n0 + i] += amp * ((acc / sk) * Math.exp(-t / tn) * (1 - mix) + Math.sin(6.2832 * f * t + ph) * Math.exp(-t / ts) * mix);
+    }
+  };
+  const body = (d, sr, env, f, amp) => { // band-limited noise "squish" under the crackle
+    const k1 = Math.max(2, Math.floor(sr / f / 2)), k2 = Math.floor(sr / 150 / 2), h1 = new Float32Array(k1), h2 = new Float32Array(k2); let a1 = 0, a2 = 0;
+    for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; a1 += w - h1[i % k1]; h1[i % k1] = w; a2 += w - h2[i % k2]; h2[i % k2] = w; d[i] += (a1 / k1 - a2 / k2) * env(i) * amp * 4; }
+  };
+  B.sand = makeBuf(2, (d, sr, s) => { let t = 0;
+    while (t < s - 0.01) { t += -Math.log(1 - Math.random()) / 9000; ngrain(d, sr, t, pareto(), 900, 3500, rnd(8e-5, 4e-4), rnd(1.5e-4, 8e-4), rnd(0.3, 0.8), 2 + Math.floor(Math.random() * 2)); }
+    body(d, sr, () => 0.18, 550, 1); });
+  B.crunch = makeBuf(2, (d, sr, s) => { let t = 0.01;
+    while (t < s - 0.13) { const dur = rnd(0.05, 0.12), n = 25 + Math.floor(Math.random() * 35);
+      for (let i = 0; i < n; i++) ngrain(d, sr, t + dur * Math.random(), pareto(), 1500, 7000, rnd(3e-5, 1.5e-4), rnd(5e-5, 3e-4), rnd(0.2, 0.6), 4);
+      ngrain(d, sr, t, rnd(0.025, 0.04), 60, 120, 2e-3, rnd(8e-3, 1.5e-2), 1, 1); t += rnd(0.03, 0.09); } });
+  for (let v = 0; v < 8; v++) B['crack' + v] = makeBuf(0.16, (d, sr) => { // one butter-wax snap: body snap + 20-50 micro fractures
+    const dur = rnd(0.02, 0.07), n = 20 + Math.floor(Math.random() * 30), on = [];
+    for (let i = 0; i < n; i++) ngrain(d, sr, 0.002 + dur * Math.pow(Math.random(), 1.8), pareto() * 1.5, 1300, 7000, rnd(4e-5, 2.5e-4), rnd(1e-4, 5e-4), rnd(0.3, 0.7), 2);
+    ngrain(d, sr, 0.002, rnd(0.07, 0.11), 380, 650, 3e-4, rnd(1.5e-3, 3e-3), 0.9, 1);
+    body(d, sr, i => (i < dur * sr * 1.5 ? 1 : 0), 500, 0.05); });
+  // crunchy squishies: sparse bead pops inside foam, tuned per type against the reference clip
+  const clickFill = (d, sr, s, rate, f1, f2, kq, sand) => { let t = 0; const l1 = Math.log(f1), l2 = Math.log(f2);
+    while (t < s - 0.02) { t += Math.random() > 0.3 ? -Math.log(1 - Math.random()) / rate : -Math.log(1 - Math.random()) * 0.004;
+      const fr = Math.exp(rnd(l1, l2)); ngrain(d, sr, t, pareto(), fr, fr * 1.1, rnd(5e-5, 2e-4), rnd(2e-4, 9e-4) * Math.sqrt(1500 / fr), rnd(0.5, 0.85), kq); }
+    if (sand) { t = 0; while ((t += -Math.log(1 - Math.random()) / sand) < s - 0.01) ngrain(d, sr, t, pareto() * 0.35, 1500, 6000, rnd(5e-5, 2e-4), rnd(1e-4, 4e-4), 0.5, 2); } };
+  for (const k of CRUNCHY) B['cr_' + k.id] = makeBuf(2, (d, sr, s) => clickFill(d, sr, s, k.rate, k.f[0], k.f[1], k.kq, k.sand || 0));
+  const sqFill = (d, sr, s, rate, f1, f2, thRate, thAmp) => {
+    const blob = (t0, dur, f0, fz, Q, amp) => { const n0 = Math.floor(t0 * sr), L = Math.floor(dur * sr); if (n0 + L >= d.length) return; let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+      for (let i = 0; i < L; i++) { const f = f0 + (fz - f0) * i / L, w = 6.2832 * f / sr, al = Math.sin(w) / (2 * Q), a0 = 1 + al, x = (Math.random() * 2 - 1) * 1.73;
+        const y = (al / a0) * x - (al / a0) * x2 + (2 * Math.cos(w) / a0) * y1 - ((1 - al) / a0) * y2; x2 = x1; x1 = x; y2 = y1; y1 = y; const t = i / sr; d[n0 + i] += amp * y * Math.min(1, t / 0.003) * Math.exp(-t / (dur * 0.3)); } };
+    let t = 0; while ((t += -Math.log(1 - Math.random()) / rate) < s - 0.06) { const f0 = rnd(f1, f2); blob(t, rnd(0.015, 0.05), f0, f0 * [0.6, 1.4, 1][Math.floor(Math.random() * 3)], rnd(1.5, 4), Math.pow(pareto(), 0.6)); }
+    t = 0; while ((t += -Math.log(1 - Math.random()) / thRate) < s - 0.1) grain(d, sr, t, rnd(70, 150), rnd(0.015, 0.035), rnd(thAmp * 0.6, thAmp)); };
+  // butter slime: thick, soft, quiet smoosh with the odd little air pop
+  B.butterS = makeBuf(2, (d, sr, s) => { sqFill(d, sr, s, 45, 170, 560, 8, 0.035); for (let i = 0; i < 18; i++) grain(d, sr, Math.random() * (s - 0.05), rnd(500, 900), rnd(0.003, 0.006), rnd(0.05, 0.12), rnd(1.3, 1.8)); });
+  // soap slime: soft squelch under crisp soap-bead crunch
+  B.soapS = makeBuf(2, (d, sr, s) => { sqFill(d, sr, s, 30, 250, 700, 6, 0.02); clickFill(d, sr, s, 200, 1000, 7000, 4, 0); });
+  B.tap = makeBuf(0.1, (d, sr) => { grain(d, sr, 0, 140, 0.012, 1); grain(d, sr, 0, 260, 0.006, 0.4); hiss(d, sr, 0.15, 0.08); });
+}
+function audio() {
+  if (!unlocked) {
+    unlocked = true;
+    // iPhone: Web Audio is silenced by the ring/silent switch unless a media element is playing
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    try { unlockEl = new Audio(silentWav()); unlockEl.loop = true; unlockEl.volume = 0.01; unlockEl.play().catch(() => {}); } catch (e) {}
+  }
+  if (!ac) {
+    try {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      const comp = ac.createDynamicsCompressor(); comp.threshold.value = -10; comp.knee.value = 6; comp.ratio.value = 3;
+      out = ac.createGain(); out.gain.value = 1.4; out.connect(comp).connect(ac.destination);
+      // separate loud bus for wax cracks so the main compressor doesn't squash them
+      const lc = ac.createDynamicsCompressor(); lc.threshold.value = -1.5; lc.knee.value = 0; lc.ratio.value = 20; lc.attack.value = 0.0005; lc.release.value = 0.06;
+      const mk = ac.createGain(); mk.gain.value = 1.15;
+      loud = ac.createGain(); loud.gain.value = waxBusGain(); loud.connect(lc).connect(mk).connect(ac.destination);
+      // small wooden-desk room: makes everything sound like it happens in a real space
+      const conv = ac.createConvolver(), ir = ac.createBuffer(2, Math.floor(ac.sampleRate * 0.7), ac.sampleRate);
+      for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < d.length; i++) { const t = i / ac.sampleRate; d[i] = (Math.random() * 2 - 1) * Math.exp(-t * 9) * (t < 0.012 ? 0.3 : 1); }
+        for (const e of [0.011, 0.019, 0.027, 0.041]) d[Math.floor(e * ac.sampleRate) + ch * 7] += rnd(0.4, 0.8); }
+      conv.buffer = ir; const wet = ac.createGain(); wet.gain.value = 0.16; out.connect(conv).connect(wet).connect(comp);
+      buildBuffers();
+      const src = ac.createBufferSource(); src.buffer = B.foam; src.loop = true;
+      const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 3000; f.Q.value = 0.5;
+      const g = ac.createGain(); g.gain.value = 0;
+      src.connect(f).connect(g).connect(out); src.start();
+      tex = { src, f, g, kind:'foam' };
+    } catch (e) { ac = null; }
+  }
+  if (ac && ac.state !== 'running') ac.resume().catch(() => {});
+  return ac && !muted ? ac : null;
+}
+let panX = 0;
+function play(buf, t, { gain = 0.5, rate = 1, dur = 0, lp = 0, hp = 0, offset = 0, pan = panX, bus = null } = {}) {
+  const s = ac.createBufferSource(); s.buffer = buf; s.playbackRate.value = rate;
+  let node = s;
+  if (lp) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; node = node.connect(f); }
+  if (hp) { const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp; node = node.connect(f); }
+  const g = ac.createGain(); g.gain.value = gain;
+  if (dur) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(gain, t + Math.min(0.03, dur * 0.2)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); }
+  if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); node = node.connect(p); }
+  node.connect(g).connect(bus || out);
+  s.start(t, offset); if (dur) s.stop(t + dur + 0.05);
+}
+function setTexture(kind) {
+  if (!tex || tex.kind === kind || !B[kind]) return;
+  tex.g.gain.cancelScheduledValues(ac.currentTime); tex.g.gain.value = 0;
+  try { tex.src.stop(); } catch (e) {}
+  const src = ac.createBufferSource(); src.buffer = B[kind]; src.loop = true; src.connect(tex.f); src.start();
+  tex.src = src; tex.kind = kind;
+}
+const SLIMY = new Set(['slime', 'sherbet', 'butter', 'crunch', 'sand', 'butterS', 'soapS', ...CRUNCHY.map(k => 'cr_' + k.id)]);
+function touchSound() {
+  const a = audio(); if (!a) return; const t = a.currentTime, r = rnd(0.9, 1.1);
+  if (toy.snd === 'foam') { play(B.pff, t, { gain:0.6, rate:r }); play(B.squelch, t + 0.02, { gain:0.9, dur:0.25, rate:r, offset:Math.random() * 1.6 }); }
+  else play(B.tap, t, { gain:0.55, rate:r });
+  if (SLIMY.has(toy.snd)) play(B[toy.snd], t, { gain:0.7, dur:0.35, rate:r, offset:Math.random() * 1.5 });
+  if (toy.snd === 'jelly') play(B.jelly, t, { gain:0.6, dur:0.25, rate:r, offset:Math.random() * 1.5 });
+  if (toy.snd === 'wax') play(B.wax, t, { gain:0.35, dur:0.08, rate:r });
+}
+function releaseSound(amount) {
+  const a = audio(); if (!a) return; const t = a.currentTime, r = rnd(0.9, 1.1);
+  const slowRise = $('slow').checked;
+  if (toy.snd === 'foam' || toy.snd === 'wax') {
+    if (true) { play(B.squelch, t, { gain:0.6 + amount * 0.5, dur:slowRise ? 0.8 : 0.35, rate:slowRise ? 0.8 : r * 1.1, offset:Math.random() * 1.6 }); }
+    else play(B.foam, t, { gain:0.3 + amount * 0.35, dur:0.45, rate:r * 1.1, lp:1800, offset:Math.random() * 1.2 });
+    if (slowRise) play(B.foamRise, t + 0.1, { gain:0.5, dur:2.2, rate:rnd(0.9, 1.1), offset:0 });
+  }
+  if (SLIMY.has(toy.snd)) play(B[toy.snd], t, { gain:0.5 + amount * 0.4, dur:0.6, rate:r, offset:Math.random() * 1.2 });
+  if (toy.snd === 'jelly') { play(B.jelly, t, { gain:0.5, dur:0.35, rate:r * 1.2, offset:Math.random() * 1.2 }); play(B.tap, t, { gain:0.3, rate:1.6 }); }
+}
+let waxVol = 3;
+let waxLevel = 80; // 0..100 slider
+function waxBusGain() { return waxLevel <= 0 ? 0 : 0.15 * Math.pow(60, waxLevel / 100); } // 0.15 .. 9x
+function setWaxLevel(v) { waxLevel = v; if (loud) loud.gain.setTargetAtTime(waxBusGain(), ac.currentTime, 0.02); $('waxPct').textContent = v + '%'; }
+function crackle(size) {
+  const a = audio(); haptic(crackPattern(size)); if (!a) return; const t = a.currentTime;
+  const n = Math.min(8, 2 + Math.floor(size / 14));
+  for (let i = 0; i < n; i++) {
+    const g = (0.75 + Math.min(0.6, size / 80)) * rnd(0.75, 1) * (waxKind.hard > 1.2 ? 1.15 : 1) * waxVol;
+    play(B['crack' + Math.floor(Math.random() * 8)], t + (i ? rnd(0, 0.06) * i : 0), { gain:g, rate:rnd(0.85, 1.15) / Math.sqrt(waxKind.hard), pan:panX + rnd(-0.2, 0.2), bus:loud });
+  }
+}
+function tinyCrack(n) { const a = audio(); haptic(6); if (!a) return; const t = a.currentTime; for (let i = 0; i < Math.min(4, n); i++) play(B.tiny, t + rnd(0, 0.05), { gain:rnd(0.9, 1.4), rate:rnd(0.8, 1.3), bus:loud }); }
+let tickBudget = 0;
+function landSound(f) {
+  if (tickBudget > 10) return; tickBudget++;
+  const a = audio(); if (!a) return;
+  const big = Math.min(1, f.size / 60);
+  play(B['tick' + Math.floor(Math.random() * 3)], a.currentTime + rnd(0, 0.01), { gain:0.25 + big * 0.6, rate:rnd(1.1, 1.5) - big * 0.45, pan:f.p.x * 0.4 });
+}
+function keySound(kind, k, speed = 2) {
+  const a = audio(); if (!a) return; const t = a.currentTime, M = keySet.mat, X = SW();
+  const mr = M === 'pbt' ? 0.9 : M === 'abs' ? (keySet.clear ? 1.14 : 1.06) : M === 'wood' ? 0.78 : M === 'silicone' ? 0.7 : 1;
+  const lp = X.lp || (M === 'wood' ? 2800 : M === 'silicone' ? 1100 : 0), pr = (1 + (k.hue - 0.5) * 0.1) * mr * X.pitch * rnd(0.97, 1.03), pan = (k.m.position.x / 2) * 0.6;
+  const vg = Math.min(1.2, 0.6 + speed * 0.15) * (X.force > 1.3 ? 1.1 : 1), quiet = X.silent || M === 'silicone';
+  if (kind === 'click') {
+    if (X.type === 'click') play(B.click, t, { gain:X.cg, rate:X.pitch * rnd(0.97, 1.03), pan });
+    else if (X.type === 'clickbar') { play(B.click, t, { gain:X.cg, rate:1.15 * rnd(0.97, 1.03), pan }); play(B.clack, t + 0.002, { gain:0.35, rate:1.3, pan }); }
+    else if (X.type === 'tactile' || X.type === 'topre') play(B.clack, t, { gain:quiet ? 0.05 : (X.bump || 0.25), rate:pr * 0.7, lp:1800, pan });
+    if (X.type !== 'linear') haptic(X.type === 'tactile' ? 8 : 14);
+  } else if (kind === 'down') {
+    if (quiet) { play(B.soft, t, { gain:0.6 * vg, rate:pr, pan, lp }); haptic(10); return; }
+    if (X.type === 'topre') { play(B.thock, t, { gain:vg * 1.1, rate:pr * 0.85, lp:1600, pan }); play(B.soft, t, { gain:0.4, rate:pr, pan }); haptic(12); return; }
+    play(B.thock, t, { gain:vg, rate:pr, lp, pan }); haptic(12);
+  } else {
+    if (quiet) { play(B.soft, t, { gain:0.25, rate:pr * 1.3, pan }); return; }
+    if (X.type === 'topre') { play(B.soft, t, { gain:0.5, rate:pr * 1.8, pan }); play(B.clack, t, { gain:0.25, rate:pr * 0.8, lp:1500, pan }); return; }
+    play(B.clack, t, { gain:0.6 * (X.clack || 1), rate:pr, lp, pan });
+    if (X.type === 'click') play(B.click, t + 0.005, { gain:X.cg * 0.5, rate:X.pitch * 0.9, pan });
+    if (X.type === 'clickbar') play(B.click, t + 0.003, { gain:X.cg * 0.9, rate:1.2, pan });
+  }
+}
+let grainAcc = 0, hapT = 0, creakAcc = 0;
+function soundFrame(dt) {
+  tickBudget = Math.max(0, tickBudget - dt * 60);
+  hapT -= dt;
+  if (act > 0.22 && hapT <= 0 && [...ptrs.values()].some(p => p.mode === 'press')) { haptic(Math.round(4 + act * 18)); hapT = 0.09; }
+  if (!tex || !ac) return;
+  const t = ac.currentTime, on = !muted && !toy.keys;
+  const kind = (toy.snd === 'wax' || toy.snd === 'foam' ? 'squelch' : toy.snd) || 'none';
+  if (on) setTexture(kind);
+  const base = kind.startsWith('cr_') ? 0.95 : kind === 'butterS' ? 0.9 : kind === 'butter' ? 0.8 : SLIMY.has(kind) ? 0.6 : kind === 'jelly' ? 0.35 : kind === 'squelch' ? (toy.id === 'wax' ? 0.35 : 0.85) : 0.45;
+  const a = Math.min(1, act * 1.3);
+  tex.g.gain.setTargetAtTime(on ? Math.pow(a, 1.3) * base : 0, t, 0.025);
+  if (false) { creakAcc += a * 14 * dt; if (creakAcc > 1) { creakAcc = -Math.random() * 0.5; play(B['creak' + Math.floor(Math.random() * 6)], t, { gain:0.2 + a * 0.45, rate:rnd(0.85, 1.25), pan:panX + rnd(-0.2, 0.2) }); } }
+  tex.f.frequency.setTargetAtTime(kind.startsWith('cr_') || kind === 'soapS' ? 9000 : kind === 'squelch' ? 1400 + a * 1800 : 600 + a * 5000, t, 0.04);
+  tex.src.playbackRate.setTargetAtTime(0.8 + a * 0.4, t, 0.05);
+  // live grains: each little slice is a different bit of the material giving way, so it never loops the same
+  if (on && B[kind]) {
+    grainAcc += a * (SLIMY.has(kind) || kind === 'squelch' ? 70 : 45) * dt;
+    while (grainAcc > 1) { grainAcc -= 1;
+      play(B[kind], t + rnd(0, 0.025), { gain:(0.2 + a * 0.6) * (kind === 'slime' ? 1.1 : 0.9), dur:rnd(0.03, 0.1), rate:rnd(0.75, 1.3), offset:rnd(0, 1.85), pan:panX + rnd(-0.25, 0.25), lp:1500 + a * 6000 }); }
+  }
+}
+// ---------- vibration ----------
+// Android: Vibration API. iPhone (iOS 18+): toggling a native switch inside a tap gives a real Taptic tick.
+let vibOn = true;
+const hapLabel = document.createElement('label'); hapLabel.setAttribute('aria-hidden', 'true');
+hapLabel.style.cssText = 'position:fixed;left:-99px;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none';
+hapLabel.innerHTML = '<input type="checkbox" switch tabindex="-1">'; document.body.appendChild(hapLabel);
+const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function haptic(p) { if (!vibOn) return; try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+function tapHaptic(p) { if (!vibOn) return; haptic(p); if (isIOS) try { hapLabel.click(); } catch (e) {} }
+function crackPattern(size) { const n = Math.min(6, 1 + Math.floor(size / 15)), p = []; for (let i = 0; i < n; i++) p.push(Math.round(rnd(8, 22 + size * 0.3)), Math.round(rnd(10, 40))); return p; }
+function buzz(ms) { tapHaptic(ms); }
+
+// ---------- count ----------
+let count = 0;
+const MSG = ['말랑', '꾹', '좋다', '말랑말랑', '푹신', '시원해'];
+function flash(text, x = innerWidth / 2, y = innerHeight * 0.3) {
+  const pop = $('pop'); pop.textContent = text; pop.style.left = x + 'px'; pop.style.top = (y - 40) + 'px';
+  pop.animate([{ opacity:0, transform:'translate(-50%,-30%) scale(.8)' }, { opacity:1, transform:'translate(-50%,-80%) scale(1)' }, { opacity:0, transform:'translate(-50%,-140%) scale(1)' }], { duration:1100, easing:'ease-out' });
+}
+function relieve(x, y) {
+  count++; for (const c of document.querySelectorAll('.count')) c.textContent = `꾹 ${count}번`;
+  if (!toy.keys) flash(toy.id === 'wax' ? '와자작' : MSG[count % MSG.length], x, y);
+}
+
+// ---------- input ----------
+const cvs = renderer.domElement;
+cvs.addEventListener('pointerdown', e => {
+  panX = (e.clientX / innerWidth * 2 - 1) * 0.6; audio(); cvs.setPointerCapture(e.pointerId); setNdc(e);
+  if (toy.keys) {
+    const hit = ray.intersectObjects(keys.map(k => k.m), false)[0];
+    if (hit) { ptrs.set(e.pointerId, { mode:'key', i:hit.object.userData.key }); keyPress(hit.object.userData.key, true); buzz(10); }
+    else ptrs.set(e.pointerId, { mode:'rotate', lastX:e.clientX });
+    return;
+  }
+  const hit = ray.intersectObject(mesh)[0] || (shell && ray.intersectObject(shell)[0]);
+  if (hit && hit.object === mesh) {
+    const a = hit.face.a * 3;
+    invQ.copy(group.quaternion).invert();
+    const dir = ray.ray.direction.clone().applyQuaternion(invQ);
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(tmpV).clone().negate(), hit.point);
+    ptrs.set(e.pointerId, { mode:'press', hr:[rest[a], rest[a + 1], rest[a + 2]], dir:[dir.x, dir.y, dir.z], t0:performance.now() / 1000,
+      plane, hitLocal:group.worldToLocal(hit.point.clone()), drag:[0, 0, 0], stretch:false, jit:Array.from({ length:7 }, () => rnd(0.7, 1.3)) });
+    touchSound(); buzz(12); drawFace('press');
+  } else if (hit) {
+    // pressed a still-attached wax shard: find the soft vertex under it
+    const lp = group.worldToLocal(hit.point.clone()), cd = new THREE.Vector3(lp.x, lp.y + minYShape, lp.z).normalize();
+    let best = 0, bd = -2; for (let i = 0; i < N; i += 2) { const d = nrm[i * 3] * cd.x + nrm[i * 3 + 1] * cd.y + nrm[i * 3 + 2] * cd.z; if (d > bd) { bd = d; best = i; } }
+    invQ.copy(group.quaternion).invert();
+    const dir = ray.ray.direction.clone().applyQuaternion(invQ);
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(tmpV).clone().negate(), hit.point);
+    ptrs.set(e.pointerId, { mode:'press', hr:[rest[best * 3], rest[best * 3 + 1], rest[best * 3 + 2]], dir:[dir.x, dir.y, dir.z], t0:performance.now() / 1000,
+      plane, hitLocal:lp, drag:[0, 0, 0], stretch:false, jit:Array.from({ length:7 }, () => rnd(0.7, 1.3)) });
+    touchSound(); buzz(12);
+  } else ptrs.set(e.pointerId, { mode:'rotate', lastX:e.clientX });
+});
+cvs.addEventListener('pointermove', e => {
+  const q = ptrs.get(e.pointerId); if (!q) return;
+  if (q.mode === 'rotate') { group.rotation.y += (e.clientX - q.lastX) * 0.012; q.lastX = e.clientX; return; }
+  if (q.mode !== 'press') return;
+  setNdc(e);
+  if (!ray.ray.intersectPlane(q.plane, tmpV)) return;
+  const L = group.worldToLocal(tmpV.clone()).sub(q.hitLocal);
+  const maxL = toy.id === 'slime' ? 2.2 : 1.5;
+  if (L.length() > maxL) L.setLength(maxL);
+  q.drag = [L.x, L.y, L.z];
+  if (!q.stretch && L.length() > 0.12) { q.stretch = true; drawFace('stretch'); }
+});
+function up(e) {
+  const q = ptrs.get(e.pointerId); if (!q) return; ptrs.delete(e.pointerId);
+  if (q.mode === 'key') { keyPress(q.i, false); return; }
+  if (q.mode !== 'press') return;
+  const held = performance.now() / 1000 - q.t0, pull = Math.hypot(...q.drag);
+  releaseSound(Math.min(1, held + pull * 0.5)); buzz(8);
+  relieve(e.clientX, e.clientY);
+  if (![...ptrs.values()].some(p => p.mode === 'press')) drawFace('idle');
+}
+cvs.addEventListener('pointerup', up); cvs.addEventListener('pointercancel', up);
+const keyIdx = e => { const c = e.key.toLowerCase(); let i = KEY_BIND.indexOf(c); if (i < 0) i = KEY_BIND2.indexOf(c); return i; };
+addEventListener('keydown', e => { if (!toy.keys || e.repeat) return; const i = keyIdx(e); if (i >= 0) { audio(); keyPress(i, true); } });
+addEventListener('keyup', e => { if (!toy.keys) return; const i = keyIdx(e); if (i >= 0) keyPress(i, false); });
+
+// ---------- controls ----------
+$('chips').innerHTML = TOYS.map(t => `<button class="chip" data-id="${t.id}" aria-pressed="false"><b style="background:${t.shell || t.col}"></b>${t.name}</button>`).join('');
+$('chips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) build(TOYS.find(t => t.id === b.dataset.id)); });
+$('sw').innerHTML = SWITCHES.map(s => `<button class="chip" data-sw="${s.id}" aria-pressed="${s.id === sw}">${s.name}</button>`).join('');
+$('sw').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; sw = b.dataset.sw;
+  for (const c of document.querySelectorAll('#sw .chip')) c.setAttribute('aria-pressed', c.dataset.sw === sw); });
+$('jiggle').onclick = () => { audio(); for (let i = 0; i < N * 3; i += 3) { const k = 2.2 * Math.sin(rest[i + 1] * 3); vel[i] += nrm[i] * k; vel[i + 1] -= 1.5; vel[i + 2] += nrm[i + 2] * k; } releaseSound(0.8); };
+$('reset').onclick = () => { disp.fill(0); vel.fill(0); mem.fill(0); if (toy.id === 'wax') buildShell(); };
+$('slimeChips').innerHTML = SLIME.map(k => `<button class="chip" data-sl="${k.id}" aria-pressed="${k === slimeKind}"><b style="background:${k.col}"></b>${k.name}</button>`).join('');
+$('slimeChips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; slimeKind = SLIME.find(k => k.id === b.dataset.sl);
+  for (const c of document.querySelectorAll('#slimeChips .chip')) c.setAttribute('aria-pressed', c.dataset.sl === slimeKind.id); build(toy); });
+$('partChips').innerHTML = PART_TYPES.map(p => `<button class="chip" data-part="${p.id}" aria-pressed="${partsOn.has(p.id)}">${p.name}</button>`).join('');
+$('partChips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; const id = b.dataset.part;
+  partsOn.has(id) ? partsOn.delete(id) : partsOn.add(id); b.setAttribute('aria-pressed', partsOn.has(id)); buildParts(); });
+$('reparts').onclick = () => buildParts();
+$('keySets').innerHTML = KEYSETS.map(k => `<button class="chip" data-ks="${k.id}" aria-pressed="${k === keySet}"><b style="background:${k.id === 'black' ? 'linear-gradient(135deg,#ff4d8d,#4dd2ff,#9dff4d)' : k.cols[0]}"></b>${k.name}</button>`).join('');
+$('keySets').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; keySet = KEYSETS.find(k => k.id === b.dataset.ks);
+  for (const c of document.querySelectorAll('#keySets .chip')) c.setAttribute('aria-pressed', c.dataset.ks === keySet.id); buildKeys(); });
+buildKeys();
+const stepToy = d => { const i = TOYS.indexOf(toy); build(TOYS[(i + d + TOYS.length) % TOYS.length]); };
+$('prevToy').onclick = () => stepToy(-1); $('nextToy').onclick = () => stepToy(1);
+addEventListener('keydown', e => { if (toy.keys || e.repeat) return; if (e.key === 'ArrowLeft') stepToy(-1); if (e.key === 'ArrowRight') stepToy(1); });
+// some phones swallow the click after a tiny scroll: select on pointerup too if the finger barely moved
+for (const row of document.querySelectorAll('.chips')) {
+  let sx = 0, sy = 0;
+  row.addEventListener('pointerdown', e => { sx = e.clientX; sy = e.clientY; });
+  row.addEventListener('pointerup', e => { const b = e.target.closest('.chip'); if (b && Math.hypot(e.clientX - sx, e.clientY - sy) < 10) { e.preventDefault(); b.click(); b.dataset.skip = '1'; setTimeout(() => delete b.dataset.skip, 400); } });
+  row.addEventListener('click', e => { const b = e.target.closest('.chip'); if (b && b.dataset.skip && e.isTrusted) { e.stopImmediatePropagation(); } }, true);
+}
+$('crChips').innerHTML = CRUNCHY.map(k => `<button class="chip" data-cr="${k.id}" aria-pressed="${k === crKind}"><b style="background:${k.swatch || k.col}"></b>${k.name}</button>`).join('');
+$('crChips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; crKind = CRUNCHY.find(k => k.id === b.dataset.cr);
+  for (const c of document.querySelectorAll('#crChips .chip')) c.setAttribute('aria-pressed', c.dataset.cr === crKind.id); build(toy); });
+$('waxVol').addEventListener('input', e => setWaxLevel(+e.target.value));
+$('waxMax').onclick = () => { $('waxVol').value = 100; setWaxLevel(100); audio(); crackle(60); };
+$('waxChips').innerHTML = WAX.map(k => `<button class="chip" data-wax="${k.id}" aria-pressed="${k === waxKind}"><b style="background:${k.pastel ? 'linear-gradient(135deg,#ffc6d9,#c6e4ff,#d9ffc6)' : k.swatch || k.shell[0]}"></b>${k.name}</button>`).join('');
+$('waxChips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; waxKind = WAX.find(k => k.id === b.dataset.wax);
+  for (const c of document.querySelectorAll('#waxChips .chip')) c.setAttribute('aria-pressed', c.dataset.wax === waxKind.id); build(toy); });
+$('vib').onclick = () => { vibOn = !vibOn; $('vib').textContent = vibOn ? '진동 켜짐' : '진동 꺼짐'; if (vibOn) tapHaptic(20); };
+function toggleUI(force) {
+  const on = typeof force === 'boolean' ? force : !document.body.classList.contains('clean');
+  document.body.classList.toggle('clean', on); $('uiBtn').textContent = on ? 'UI 보이기' : 'UI 숨기기'; $('uiBtn').setAttribute('aria-pressed', on);
+}
+$('uiBtn').onclick = () => toggleUI();
+addEventListener('keydown', e => { if (e.key === 'h' || e.key === 'H' || e.key === 'Escape') { if (e.key === 'Escape') toggleUI(false); else if (!toy.keys) toggleUI(); } });
+$('mute').onclick = () => { muted = !muted; $('mute').textContent = muted ? '소리 꺼짐' : '소리 켜짐'; };
+
+// ---------- loop ----------
+build(TOYS[0]);
+let last = performance.now(), nextBlink = 2.5;
+function loop(ts) {
+  requestAnimationFrame(loop);
+  try { frame(ts); } catch (e) { console.error(e); }
+}
+function frame(ts) {
+  const dt = Math.min(1 / 30, (ts - last) / 1000); last = ts;
+  if (toy.keys) { stepKeys(dt); act = 0; }
+  else {
+    step(dt); applyPositions(); updateShell(dt); updateThermo(dt);
+    const t = ts / 1000, b = ptrs.size || shell ? 0 : 0.012 * Math.sin(t * 2.2);
+    mesh.scale.set(1 - b * 0.5, 1 + b, 1 - b * 0.5);
+    if (!ptrs.size && faceState === 'idle' && !toy.noFace && t > nextBlink) { drawFace('blink'); setTimeout(() => { if (faceState === 'blink') drawFace('idle'); }, 130); nextBlink = t + 2.5 + Math.random() * 3; }
+  }
+  soundFrame(dt);
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
